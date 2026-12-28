@@ -25,7 +25,7 @@ const RANK_EMOJI = ['🥇', '🥈', '🥉'];
 
 /** Same words on the phones, in game-server/public/player.js. */
 const teamWord = ({ score, best }: { score: number; best: number }) =>
-  score >= best * 0.7 ? 'Vous lisez dans les pensées !' : score >= best * 0.35 ? 'Quelle belle équipe !' : 'Chacun ses idées, et c’est très bien !';
+  !best ? 'Merci les artistes !' : score >= best * 0.7 ? 'Vous lisez dans les pensées !' : score >= best * 0.35 ? 'Quelle belle équipe !' : 'Chacun ses idées, et c’est très bien !';
 
 export function NetworkFinal({ rankings, teams, theme, closed, together, onReplay, onChangeMusic, onEvening, onClose }: NetworkFinalProps) {
   const winners = teams.filter((t) => t.size > 0 && t.score === teams[0].score);
@@ -35,7 +35,7 @@ export function NetworkFinal({ rankings, teams, theme, closed, together, onRepla
     <>
       <div className="net-final">
         <Confetti />
-        <div className="net-final-title">{together ? 'Résultat de l’équipe' : '🏆 Résultats finaux'}</div>
+        <div className="net-final-title">{together ? (together.best ? 'Résultat de l’équipe' : 'C’était beau') : '🏆 Résultats finaux'}</div>
         {winners.length > 0 && (
           <p className="net-winner">
             {winners.length === 1 ? `Les ${TEAMS[winners[0].id].name} gagnent !` : 'Égalité entre les équipes !'}
@@ -47,8 +47,8 @@ export function NetworkFinal({ rankings, teams, theme, closed, together, onRepla
         {together ? (
           <>
             <p className="net-winner">{teamWord(together)}</p>
-            <p className="net-team-score">{together.score.toLocaleString('fr')} points</p>
-            <p className="net-final-more">sur {together.best.toLocaleString('fr')} possibles, avec {rankings.map((p) => p.name).join(', ')}</p>
+            {together.best > 0 && <p className="net-team-score">{together.score.toLocaleString('fr')} points</p>}
+            <p className="net-final-more">{together.best > 0 ? `sur ${together.best.toLocaleString('fr')} possibles, avec` : 'Avec'} {rankings.map((p) => p.name).join(', ')}</p>
           </>
         ) : <>
         {/* Podium */}

@@ -185,7 +185,7 @@ export interface NetworkReveal {
   teams: NetworkTeam[];
 }
 
-export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together';
+export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band';
 
 export interface PartyOption {
   text: string;
@@ -202,7 +202,7 @@ export interface PartyOption {
 export interface PartyView {
   game: PartyGameId;
   name: string;
-  stage: 'intro' | 'write' | 'pick' | 'draw' | 'vote' | 'reveal';
+  stage: 'intro' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal';
   round: number;
   total: number;
   /** As chosen by the host, to play again. */
@@ -231,9 +231,30 @@ export interface PartyView {
   /** Tous ensemble: the team's score, the best possible so far, and what this round gave. */
   together?: { score: number; best: number };
   won?: number;
+  /** Le téléphone dessiné: steps of the writing, then stories told one by one. */
+  step?: number;
+  steps?: number;
+  told?: number;
+  stories?: number;
+  pages?: StoryPage[];
+  /** Le grand écran vivant. */
+  place?: 'sea' | 'forest' | 'space' | null;
+  /** L'orchestre. `lead`, `length` and notes are in beats. */
+  bpm?: number;
+  lead?: number;
+  length?: number;
+  parts?: Record<string, BandNote[]>;
+  musicians?: { name: string; instrument: string }[];
 }
 
 /** Points are x, y, x, y… on a square of 1000 by 1000. */
+export interface StoryPage { name: string; text?: string; strokes?: Stroke[] }
+
+/** `pokes`: how many times its author made it jump. */
+export interface Creature { id: number; name: string; strokes: Stroke[]; pokes?: number }
+
+export interface BandNote { at: number; keys: number[]; beats: number }
+
 export interface Stroke { color: number; size: number; points: number[] }
 
 export interface EveningRow { name: string; rank: number; total: number; points: number[] }
@@ -258,6 +279,7 @@ export type HostOutMessage =
   | { type: 'guests'; names: string[] }
   | { type: 'start_party'; game: PartyGameId; rounds: number }
   | { type: 'party_next' }
+  | { type: 'party_clock'; at: number }
   | { type: 'end_game' }
   /** Back to the lobby after the podium, with the same code and players. */
   | { type: 'new_game' }
@@ -288,5 +310,10 @@ export type HostInMessage =
   | { type: 'party_ink'; op: 'all'; strokes: Stroke[] }
   | { type: 'party_ink'; op: 'start'; stroke: Stroke }
   | { type: 'party_ink'; op: 'more'; points: number[] }
+  | { type: 'party_creature'; op: 'all'; creatures: Creature[] }
+  | { type: 'party_creature'; op: 'add'; creature: Creature }
+  | { type: 'party_creature'; op: 'poke'; name: string }
+  | { type: 'party_clock'; at: number; left: number }
+  | { type: 'party_hit'; name: string; note: number; perfect: boolean }
   | { type: 'room_closed' }
   | { type: 'error'; code: string };

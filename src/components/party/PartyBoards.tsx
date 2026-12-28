@@ -2,31 +2,7 @@
 
 import { CSSProperties, useEffect, useRef, useState } from 'react';
 import { PartyView, Stroke } from '../../types';
-
-/** Same palette and sizes as on the phone, in game-server/public/drawing.js. */
-const INKS = ['#1d1d1f', '#e02b2b', '#ff8a00', '#ffd400', '#1f9d3a', '#1769e0', '#8b3fd9', '#8a5a2b', '#ffffff'];
-const WIDTHS = [8, 20, 52];
-
-function paint(canvas: HTMLCanvasElement, strokes: Stroke[]) {
-  const side = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
-  if (canvas.width !== side) { canvas.width = side; canvas.height = side; }
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.setTransform(side / 1000, 0, 0, side / 1000, 0, 0);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, 1000, 1000);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const { color, size, points } of strokes) {
-    ctx.strokeStyle = INKS[color];
-    ctx.lineWidth = WIDTHS[size];
-    ctx.beginPath();
-    ctx.moveTo(points[0], points[1]);
-    // A single point still leaves a dot.
-    for (let i = points.length > 2 ? 2 : 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
-    ctx.stroke();
-  }
-}
+import { paint } from './strokes';
 
 export function Drawing({ party, strokes }: { party: PartyView; strokes: Stroke[] }) {
   const ref = useRef<HTMLCanvasElement>(null);

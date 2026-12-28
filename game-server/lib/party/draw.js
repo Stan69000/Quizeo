@@ -1,21 +1,18 @@
 /**
  * Dessine et devine: pick → draw → reveal, each player drawing in turn. Strokes go through
- * the server to the big screen only, as whole numbers on a square of 1000 by 1000.
+ * the server to the big screen only.
  */
 
 const crypto = require('crypto');
 const { PartyGame } = require('./game');
-const { matchWord, shuffle } = require('./text');
+const { Sheet } = require('./sheet');
+const { cleanText, matchWord, shuffle } = require('./text');
 
 const PICK_MS = 15_000;
 const DRAW_MS = 80_000;
 const REVEAL_MS = 10_000;
 const LEVELS = [1, 2, 3];
-const SIDE = 1000;
-const COLOURS = 9;
-const SIZES = 3;
 const MAX_POINTS = 12_000;
-const MAX_STROKES = 600;
 const MAX_GUESS = 40;
 const SHOWN_GUESSES = 6;
 const FOUND = 400;
@@ -46,8 +43,7 @@ class Draw extends PartyGame {
     this.drawer = this.queue.shift();
     this.words = LEVELS.map((level) => this.pick((q) => q.level === level));
     this.question = null;
-    this.strokes = [];
-    this.points = 0;
+    this.sheet = new Sheet(MAX_POINTS);
     this.guesses = [];
     this.enter('pick', PICK_MS);
   }
@@ -105,7 +101,7 @@ class Draw extends PartyGame {
       return false;
     }
     if (this.stage !== 'draw' || msg.type !== 'party_guess' || this.entry(player).found !== null) return false;
-    const text = String(msg.text ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, MAX_GUESS);
+    const text = cleanText(msg.text, MAX_GUESS);
     if (!text) return false;
     const match = matchWord(text, this.question);
     if (match === 'yes') {
@@ -123,25 +119,12 @@ class Draw extends PartyGame {
 
   // ── Drawing ───────────────────────────────────────────────────────────────
 
-  ink({ op, color, size, points }) {
-    if (op === 'undo') this.points -= (this.strokes.pop()?.points.length ?? 0) / 2;
-    else if (op === 'clear') { this.strokes = []; this.points = 0; }
-    else {
-      if (!Array.isArray(points) || points.length < 2 || points.length % 2 || !points.every((n) => Number.isInteger(n) && n >= 0 && n <= SIDE)) return;
-      if (this.points + points.length / 2 > MAX_POINTS) return;
-      if (op === 'start') {
-        if (!Number.isInteger(color) || color < 0 || color >= COLOURS || !Number.isInteger(size) || size < 0 || size >= SIZES || this.strokes.length >= MAX_STROKES) return;
-        this.strokes.push({ color, size, points });
-      } else if (op === 'more' && this.strokes.length) this.strokes.at(-1).points.push(...points);
-      else return;
-      this.points += points.length / 2;
-      this.room.toHost('party_ink', op === 'start' ? { op, stroke: { color, size, points } } : { op, points });
-      return;
-    }
-    this.sendInk();
+  ink(msg) {
+    const change = this.sheet.apply(msg);
+    if (change) this.room.toHost('party_ink', change);
   }
 
-  sendInk() { this.room.toHost('party_ink', { op: 'all', strokes: this.strokes }); }
+  sendInk() { this.room.toHost('party_ink', { op: 'all', strokes: this.sheet.strokes }); }
 
   resumeHost() {
     super.resumeHost();
@@ -169,7 +152,7 @@ class Draw extends PartyGame {
       drawing,
       found: found !== null,
       ...(drawing && this.stage === 'pick' ? { words: this.words.map((w) => w.text) } : {}),
-      ...(drawing && this.stage === 'draw' ? { question: this.question.text, strokes: this.strokes } : {}),
+      ...(drawing && this.stage === 'draw' ? { question: this.question.text, strokes: this.sheet.strokes } : {}),
     };
   }
 }

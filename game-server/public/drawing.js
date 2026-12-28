@@ -1,6 +1,6 @@
-/** Drawing pad of Dessine et devine: a square of 1000 by 1000, sent to the big screen as it is drawn. */
+/** Drawing pad of the games where people draw: a square of 1000 by 1000, sent as it is drawn. */
 
-// Same palette and sizes as on the big screen, in src/components/party/PartyBoards.tsx.
+// Same palette and sizes as on the big screen, in src/components/party/strokes.ts.
 const INKS = [['Noir', '#1d1d1f'], ['Rouge', '#e02b2b'], ['Orange', '#ff8a00'], ['Jaune', '#ffd400'], ['Vert', '#1f9d3a'], ['Bleu', '#1769e0'], ['Violet', '#8b3fd9'], ['Marron', '#8a5a2b'], ['Gomme', '#ffffff']];
 const ERASER = INKS.length - 1;
 const WIDTHS = [['Fin', 8], ['Moyen', 20], ['Épais', 52]];
@@ -11,15 +11,13 @@ const SEND_EVERY_MS = 100;
 /** Below this, a move is only the finger shaking. */
 const STEP = 4;
 
-function drawingPad(strokes, disabled) {
-  const box = el('div', 'pad');
+function sheet(label) {
   const canvas = el('canvas', 'pad-canvas');
   canvas.width = canvas.height = 1000;
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'Ta feuille de dessin');
+  canvas.setAttribute('aria-label', label);
   const ctx = canvas.getContext('2d');
   ctx.lineCap = ctx.lineJoin = 'round';
-  const mine = strokes.map(s => ({ ...s, points: [...s.points] }));
 
   const segment = ({ color, size, points }, from) => {
     ctx.strokeStyle = INKS[color][1];
@@ -29,17 +27,35 @@ function drawingPad(strokes, disabled) {
     for (let i = Math.min(from + 2, points.length - 2); i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
     ctx.stroke();
   };
-  const redraw = () => {
+  const show = (strokes) => {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, 1000, 1000);
-    mine.forEach(s => segment(s, 0));
+    strokes.forEach(s => segment(s, 0));
   };
-  redraw();
+  return { canvas, segment, show };
+}
+
+function drawingView(strokes) {
+  const { canvas, show } = sheet('Le dessin à décrire');
+  canvas.classList.add('pad-view');
+  show(strokes);
+  return canvas;
+}
+
+/** `done`: text of a last button, once something is drawn, and what it does. */
+function drawingPad(strokes, disabled, done) {
+  const box = el('div', 'pad');
+  const { canvas, segment, show } = sheet('Ta feuille de dessin');
+  const mine = strokes.map(s => ({ ...s, points: [...s.points] }));
+  const finish = done && partyButton('btn-primary party-btn', done.text, () => { if (current) return; finish.disabled = true; done.onClick(); });
+  const sync = () => { if (finish) finish.disabled = disabled || !mine.length; };
+  const redraw = () => { show(mine); sync(); };
 
   let current = null;
   let finger = null;
   let sent = 0;
   let timer = null;
+  redraw();
   const flush = () => {
     clearTimeout(timer);
     timer = null;
@@ -66,6 +82,7 @@ function drawingPad(strokes, disabled) {
     canvas.setPointerCapture(finger);
     current = { color: pad.color, size: pad.size, points: [] };
     mine.push(current);
+    sync();
     sent = 0;
     add(e);
   });
@@ -101,5 +118,6 @@ function drawingPad(strokes, disabled) {
   const clear = partyButton('small-btn', 'Effacer', () => { if (current || !mine.length) return; mine.length = 0; redraw(); wsSend('party_ink', { op: 'clear' }); });
   sizes.append(undo, clear);
   box.append(canvas, inks, sizes);
+  if (finish) box.append(finish);
   return box;
 }

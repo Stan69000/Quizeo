@@ -13,6 +13,8 @@ const QUESTIONS = {
   number: withIds(require('./questions/number')),
   photo: withIds(require('./questions/photo'), (q) => q.truth).map((q) => ({ ...q, text: q.text ?? 'Qu’est-ce que c’est ?' })),
   together: withIds(require('./questions/together')),
+  chain: withIds(require('./questions/chain')),
+  band: withIds(require('./party/songs')),
   draw: withIds(require('./questions/draw')),
 };
 

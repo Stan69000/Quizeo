@@ -14,9 +14,12 @@ function words(s) {
 }
 const sameKey = (s) => words(s).join(' ');
 
+/** One line of plain text. */
+const cleanText = (value, max) => String(value ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, max);
+
 /** Written like the true answer, so that the typing gives nobody away. */
 function cleanBluff(value) {
-  const s = String(value ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, MAX_BLUFF).replace(/[\s.!…]+$/u, '');
+  const s = cleanText(value, MAX_BLUFF).replace(/[\s.!…]+$/u, '');
   return s.charAt(0).toLocaleUpperCase('fr') + s.slice(1);
 }
 
@@ -74,4 +77,4 @@ function readNumber(value) {
   return Number.isFinite(n) && n <= 1e12 ? n : null;
 }
 
-module.exports = { MAX_BLUFF, words, sameKey, cleanBluff, isTruth, shuffle, matchWord, readNumber, sameAnswer };
+module.exports = { MAX_BLUFF, cleanText, words, sameKey, cleanBluff, isTruth, shuffle, matchWord, readNumber, sameAnswer };

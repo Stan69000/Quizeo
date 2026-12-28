@@ -223,6 +223,9 @@ function handleMessage(msg) {
     case 'party_refused':
       refuseBluff();
       break;
+    case 'party_clock':
+      bandClock(msg);
+      break;
     case 'party_wrong':
       wrongGuess(msg);
       break;
@@ -677,13 +680,13 @@ function showScoreboard(rankings) {
 // ── Final ────────────────────────────────────────────────────────────────────
 
 /** Same words on the big screen, in src/components/network/NetworkFinal.tsx. */
-const teamWord = ({ score, best }) => (score >= best * 0.7 ? 'Vous lisez dans les pensées !' : score >= best * 0.35 ? 'Quelle belle équipe !' : 'Chacun ses idées, et c’est très bien !');
+const teamWord = ({ score, best }) => (!best ? 'Merci les artistes !' : score >= best * 0.7 ? 'Vous lisez dans les pensées !' : score >= best * 0.35 ? 'Quelle belle équipe !' : 'Chacun ses idées, et c’est très bien !');
 
 function showFinal({ rankings, teams, theme, together }) {
   const rank = rankings.findIndex(r => r.name === state.name) + 1;
   const mine = rankings[rank - 1];
   if (mine) {
-    state.shareText = 'Quizeo' + (['Le Bluff', 'Qui de nous ?', 'Dessine et devine', 'Le bon chiffre', 'Photo mystère', 'Tous ensemble'].includes(theme) ? ', ' + theme : ', blind test') + ' : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
+    state.shareText = 'Quizeo' + (['Le Bluff', 'Qui de nous ?', 'Dessine et devine', 'Le bon chiffre', 'Photo mystère', 'Tous ensemble', 'Le téléphone dessiné', 'Le grand écran vivant', 'L’orchestre'].includes(theme) ? ', ' + theme : ', blind test') + ' : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
       + ' avec ' + mine.score.toLocaleString('fr') + ' pts !';
     state.result = {
       headline: mine.name + (rank === 1 ? ' gagne la partie !' : ' termine ' + rank + 'e sur ' + rankings.length),
@@ -691,7 +694,7 @@ function showFinal({ rankings, teams, theme, together }) {
       players: rankings, me: mine.name, text: state.shareText,
     };
   }
-  setText(document.getElementById('final-place'), together ? teamWord(together) + ' ' + together.score.toLocaleString('fr') + ' points ensemble' : mine ? 'Tu termines ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length : '');
+  setText(document.getElementById('final-place'), together ? teamWord(together) + (together.best ? ' ' + together.score.toLocaleString('fr') + ' points ensemble' : '') : mine ? 'Tu termines ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length : '');
   shareBtn.hidden = !mine || Boolean(together);
   shareImageBtn.hidden = !mine || Boolean(together);
   document.getElementById('podium').hidden = Boolean(together);

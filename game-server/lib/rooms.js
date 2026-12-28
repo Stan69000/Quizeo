@@ -516,6 +516,7 @@ class Room {
         break;
       case 'start_party': this.startParty(msg.game, msg.rounds); break;
       case 'party_next': if (this.phase === 'party') this.party.advance(); break;
+      case 'party_clock': if (this.phase === 'party') this.party.hostClock?.(msg); break;
       case 'pause':
       case 'resume':
         if (this.phase === 'party') { this.party.pause(msg.type === 'pause'); return; }

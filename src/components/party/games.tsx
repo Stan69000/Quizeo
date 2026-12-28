@@ -46,14 +46,26 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: 'Tous ensemble', line: 'Donnez la même réponse sans vous parler', min: 2, max: 30, minutes: 5, rounds: [5, 8, 12],
     rules: ['Une question toute simple s’affiche : « Un fruit rouge ? »', 'Écris la réponse que les autres vont écrire aussi.', 'Plus vous êtes d’accord, plus l’équipe marque. Personne ne perd.'],
   },
+  chain: {
+    name: 'Le téléphone dessiné', line: 'Une phrase, un dessin, une phrase… et tout se déforme', min: 3, max: 12, minutes: 10, rounds: [1, 2, 3],
+    rules: ['Chacun écrit une phrase drôle, un autre la dessine.', 'Le suivant décrit le dessin, sans avoir vu la phrase, et ainsi de suite.', 'À la fin, l’écran raconte chaque histoire. Personne ne perd.'],
+  },
+  world: {
+    name: 'Le grand écran vivant', line: 'Tes dessins prennent vie sur la télé', min: 2, max: 20, minutes: 5, rounds: [1, 2, 3],
+    rules: ['Dessine une créature sur ton téléphone.', 'Envoie-la : elle nage, saute ou flotte aussitôt ici.', 'Fais-la bouger, puis dessine la suivante.'],
+  },
+  band: {
+    name: 'L’orchestre', line: 'Chaque téléphone devient un instrument', min: 2, max: 12, minutes: 4, rounds: [1, 3, 5],
+    rules: ['Chacun reçoit un instrument sur son téléphone : montez le son.', 'Touche le gros bouton quand une note arrive sur la ligne.', 'L’écran bat la mesure et joue les instruments qui manquent.'],
+  },
 };
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
 
-/** `draw` counts turns, the others questions. */
-export const roundsLabel = (id: GameId) => (id === 'draw' ? 'Tours par joueur' : 'Questions');
+const ROUNDS_LABEL: Partial<Record<GameId, string>> = { draw: 'Tours par joueur', chain: 'Parties', world: 'Décors', band: 'Morceaux' };
+export const roundsLabel = (id: GameId) => ROUNDS_LABEL[id] ?? 'Questions';
 
-/** One turn each is already long. */
-export const defaultRounds = (id: GameId) => GAMES[id].rounds[id === 'draw' ? 0 : 1];
+/** One turn each is already long, and so is one story each. */
+export const defaultRounds = (id: GameId) => GAMES[id].rounds[id === 'draw' || id === 'chain' ? 0 : 1];
 
 const canPlay = (id: GameId, players: number) => players >= GAMES[id].min && players <= GAMES[id].max;
 
@@ -82,6 +94,9 @@ const ART: Record<string, ReactNode> = {
   draw: <><path d="M12 82q14-40 32-16t30-24" {...line} strokeWidth={7} /><path d="M58 52 82 16l11 8-25 35-14 6z" {...shape} /></>,
   number: <><circle cx="50" cy="50" r="40" {...shape} /><circle cx="50" cy="50" r="24" {...line} /><circle cx="50" cy="50" r="8" fill="#2b0a2f" /></>,
   together: <><path d="M50 88 16 54Q2 34 18 20q18-12 32 8 14-20 32-8 16 14 2 34z" {...shape} /><path d="M32 50q8 12 18 12t18-12M36 36v2M64 36v2" {...line} /></>,
+  chain: <><path d="M10 14h52v36H34L20 62V50H10z" {...shape} /><path d="M22 27h28M22 38h18" {...line} /><path d="M46 60h44v30H46z" {...shape} /><path d="M53 82q8-18 15-6t15-9" {...line} /></>,
+  world: <><path d="M10 14h80v58H10zM36 88h28" {...shape} /><path d="M28 43q16-20 36 0-20 20-36 0l-8-9v18zM55 40v1" {...line} /></>,
+  band: <><path d="M36 74V24l44-10v50" {...line} strokeWidth={7} /><ellipse cx="26" cy="76" rx="13" ry="10" {...shape} /><ellipse cx="70" cy="66" rx="13" ry="10" {...shape} /></>,
   photo: <><path d="M10 30h20l8-12h24l8 12h20v52H10z" {...shape} /><circle cx="50" cy="55" r="17" {...line} /><circle cx="50" cy="55" r="6" fill="#2b0a2f" /></>,
 };
 

@@ -1,0 +1,69 @@
+/** Le grand écran vivant: everybody draws creatures, which come alive on the big screen as soon as they are sent. No score. */
+
+const { PartyGame } = require('./game');
+const { Sheet } = require('./sheet');
+
+const DRAW_MS = 240_000;
+const REVEAL_MS = 25_000;
+const MAX_POINTS = 3000;
+const MAX_CREATURES = 40;
+const MAX_EACH = 5;
+const POKE_SPACING_MS = 400;
+/** `id` chooses the scenery and the way of moving, in src/components/party/WorldBoard.tsx. */
+const PLACES = [
+  { id: 'sea', text: 'Remplissez la mer', call: 'Dessine un animal marin', tip: 'Tourne sa tête vers la droite : il nagera dans ce sens.' },
+  { id: 'forest', text: 'Peuplez la forêt des monstres', call: 'Dessine un gentil monstre', tip: 'Donne-lui des pieds : il va sauter partout.' },
+  { id: 'space', text: 'Envahissez l’espace', call: 'Dessine un extraterrestre ou une fusée', tip: 'Il va flotter parmi les étoiles.' },
+];
+
+class World extends PartyGame {
+  blank() { return { sheet: new Sheet(MAX_POINTS), sent: 0, pokedAt: 0 }; }
+
+  begin() {
+    this.question = PLACES[(this.round - 1) % PLACES.length];
+    this.creatures = [];
+    this.enter('draw', DRAW_MS);
+    this.sendAll();
+  }
+
+  revealMs() { return REVEAL_MS; }
+  score() { for (const p of this.members) p.score = 1; }
+
+  /** Nobody is ever done: the clock or the host ends the round. */
+  asking() { return []; }
+
+  receive(player, msg) {
+    const entry = this.entry(player);
+    if (msg.type === 'party_ink') { entry.sheet.apply(msg); return false; }
+    if (msg.type === 'party_poke' && entry.sent && Date.now() - entry.pokedAt >= POKE_SPACING_MS) {
+      entry.pokedAt = Date.now();
+      this.room.toHost('party_creature', { op: 'poke', name: player.name });
+    }
+    if (msg.type !== 'party_done' || !entry.sheet.strokes.length || !this.canSend(entry)) return false;
+    const creature = { id: this.creatures.length, name: player.name, strokes: entry.sheet.strokes };
+    this.creatures.push(creature);
+    this.room.toHost('party_creature', { op: 'add', creature });
+    entry.sent += 1;
+    entry.sheet = new Sheet(MAX_POINTS);
+    return true;
+  }
+
+  canSend(entry) { return entry.sent < MAX_EACH && this.creatures.length < MAX_CREATURES; }
+
+  sendAll() { this.room.toHost('party_creature', { op: 'all', creatures: this.creatures }); }
+
+  resumeHost() {
+    super.resumeHost();
+    if (this.round) this.sendAll();
+  }
+
+  team() { return { score: 0, best: 0 }; }
+  common() { return { ...super.common(), together: this.team(), place: this.question?.id ?? null }; }
+
+  forPlayer(player, entry) {
+    if (this.stage !== 'draw') return { sent: entry.sent };
+    return { question: this.question.call, tip: this.question.tip, sent: entry.sent, full: !this.canSend(entry), strokes: entry.sheet?.strokes ?? [] };
+  }
+}
+
+module.exports = { World };

@@ -66,8 +66,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
             <div className="pg-tiles">
               {GAME_IDS.map((id) => (
                 <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
-                  <GameArt id={id} />
-                  <span className="pg-tile-name">{GAMES[id].name.replace(' ?', '\u00a0?')}</span>
+                  <span className="pg-tile-head"><GameArt id={id} /><span className="pg-tile-name">{GAMES[id].name.replace(' ?', '\u00a0?')}</span></span>
                   <span>{GAMES[id].line}</span>
                   <small>{Math.max(2, GAMES[id].min)} à {GAMES[id].max} joueurs · {GAMES[id].minutes} min</small>
                 </button>
