@@ -16,6 +16,12 @@ const QUESTIONS = {
   chain: withIds(require('./questions/chain')),
   band: withIds(require('./party/songs')),
   draw: withIds(require('./questions/draw')),
+  spy: withIds(require('./questions/spy'), (q) => q.pair.join()),
+  dial: withIds(require('./questions/dial')),
+  taboo: withIds(require('./questions/taboo')),
+  mime: withIds(require('./questions/mime')),
+  list: withIds(require('./questions/list')),
+  bomb: withIds(require('./questions/bomb')),
 };
 
 function createDecks(dir) {
@@ -23,7 +29,10 @@ function createDecks(dir) {
   const seenAt = (q) => store.data.seen[q.id] ?? 0;
 
   return function draw(kind, asked, keep = () => true) {
-    const left = QUESTIONS[kind].filter((q) => !asked.has(q.id) && keep(q));
+    const all = QUESTIONS[kind].filter(keep);
+    const unasked = all.filter((q) => !asked.has(q.id));
+    // A long game can use up its deck: then it starts again.
+    const left = unasked.length ? unasked : all;
     const fresh = left.filter((q) => !seenAt(q));
     const pool = fresh.length ? fresh : left.sort((a, b) => seenAt(a) - seenAt(b)).slice(0, Math.ceil(left.length / 4));
     const question = pool[crypto.randomInt(pool.length)];

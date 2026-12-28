@@ -10,6 +10,15 @@
  *   chain   [write, draw, …, reveal]* sentences and drawings that follow one another, then their story
  *   world   [draw → reveal]*           creatures drawn on the phones live on the big screen
  *   band    [tune → play → reveal]*    each phone plays one instrument of the same tune
+ *   sync    [tune → play → reveal]*    teams tap at the same moment, harder at each level
+ *   spy     [secret → clue… → debate → vote (→ guess) → reveal]*  one player has another word, without knowing it
+ *   dial    [clue → guess → reveal]*   a secret place between two opposites
+ *   taboo   [pass → talk → reveal]*    teams, words that must not be said
+ *   mime    [write → (pass → talk)… → reveal]*  teams, the same cards told, then in one word, then mimed
+ *   list    [fill → check… → reveal]*  one letter, five categories
+ *   wolf    [role → night → dawn → debate → vote → reveal]*  one night, one vote, nobody is out
+ *   lie     [(write →) vote → reveal]*  two true things, one false
+ *   bomb    [card → hot → reveal]*     pass the potato before it bursts
  *   draw    [pick → draw → reveal]*    one draws, the others guess
  *
  * Every screen gets its whole state in one `party` message, so that a phone
@@ -27,21 +36,42 @@ const { Together } = require('./party/together');
 const { Chain } = require('./party/chain');
 const { World } = require('./party/world');
 const { Band } = require('./party/band');
+const { Sync } = require('./party/sync');
+const { Spy } = require('./party/spy');
+const { Dial } = require('./party/dial');
+const { Taboo } = require('./party/taboo');
+const { Mime } = require('./party/mime');
+const { List } = require('./party/list');
+const { Wolf } = require('./party/wolf');
+const { Lie } = require('./party/lie');
+const { Bomb } = require('./party/bomb');
 
-/** `rounds`: number of questions, turns of each player in `draw`, games in `chain`, sceneries in `world`, tunes in `band`. */
+/** `rounds`: number of questions, turns of each player in `draw`, games in `chain`, sceneries in `world`, tunes in `band`, levels in `sync`,
+ * turns of each team in `taboo`, cards in `mime`, turns of each player in `lie`.
+ * `min` comes from the game itself: a secret among two is no secret. `duo`: up to how many players its rules change. */
 const GAMES = {
   bluff: { name: 'Le Bluff', min: 2, max: 12, rounds: [4, 6, 8], Game: Bluff },
-  who: { name: 'Qui de nous ?', min: 3, max: 30, rounds: [6, 10, 15], Game: Who },
-  draw: { name: 'Dessine et devine', min: 3, max: 12, rounds: [1, 2, 3], Game: Draw },
+  who: { name: 'Qui de nous ?', min: 2, max: 30, duo: 2, rounds: [6, 10, 15], Game: Who },
+  draw: { name: 'Dessine et devine', min: 2, max: 12, rounds: [1, 2, 3], Game: Draw },
   number: { name: 'Le bon chiffre', min: 2, max: 30, rounds: [5, 8, 12], Game: RightNumber },
   photo: { name: 'Photo mystère', min: 2, max: 30, rounds: [6, 10, 15], Game: Photo },
   /** One score for all: no podium, no winner. */
   together: { name: 'Tous ensemble', min: 2, max: 30, rounds: [5, 8, 12], Game: Together },
   /** No score at all. */
-  chain: { name: 'Le téléphone dessiné', min: 3, max: 12, rounds: [1, 2, 3], Game: Chain },
+  chain: { name: 'Le téléphone dessiné', min: 2, max: 12, duo: 2, rounds: [1, 2, 3], Game: Chain },
   world: { name: 'Le grand écran vivant', min: 2, max: 20, rounds: [1, 2, 3], Game: World },
   /** One score for all too. */
   band: { name: 'L’orchestre', min: 2, max: 12, rounds: [1, 3, 5], Game: Band },
+  /** One score for all below four players, teams above. */
+  sync: { name: 'Synchro', min: 2, max: 16, rounds: [3, 5, 8], Game: Sync },
+  spy: { name: 'L’imposteur', min: 3, max: 12, rounds: [2, 3, 5], Game: Spy },
+  dial: { name: 'Le curseur', min: 2, max: 16, duo: 2, rounds: [4, 6, 8], Game: Dial },
+  taboo: { name: 'Sans le dire', min: 2, max: 16, duo: 3, rounds: [2, 3, 4], Game: Taboo },
+  mime: { name: 'Dis, mot, mime', min: 2, max: 16, duo: 3, rounds: [12, 18, 24], Game: Mime },
+  list: { name: 'Le petit bac', min: 2, max: 12, rounds: [2, 3, 5], Game: List },
+  wolf: { name: 'La nuit des loups', min: 4, max: 16, rounds: [1, 2, 3], Game: Wolf },
+  lie: { name: 'Deux vrais, un faux', min: 2, max: 12, rounds: [1, 2, 3], Game: Lie },
+  bomb: { name: 'La patate chaude', min: 2, max: 16, rounds: [3, 5, 8], Game: Bomb },
 };
 
 const createParty = (room, kind, rounds, draw) => new GAMES[kind].Game(room, kind, GAMES[kind], rounds, draw);

@@ -8,9 +8,23 @@ const PARTY_RULES = {
   together: ['Une question toute simple s’affiche.', 'Écris la réponse que les autres vont écrire aussi, sans parler.', 'Plus vous êtes d’accord, plus l’équipe marque. Personne ne perd.'],
   chain: ['Écris une phrase drôle.', 'Quelqu’un la dessine, un autre décrit le dessin, et ainsi de suite.', 'À la fin, le grand écran raconte ce que les phrases sont devenues.'],
   world: ['Dessine une créature ici.', 'Envoie-la : elle prend vie sur le grand écran.', 'Fais-la bouger, puis dessine la suivante.'],
-  band: ['Ton téléphone devient un instrument : monte le son.', 'Touche le gros bouton quand une note arrive sur la ligne.', 'Plus vous jouez ensemble, plus l’orchestre marque.'],
+  band: ['Ton téléphone devient un instrument : monte le son.', 'Touche l’écran quand la boule entre dans le cercle.', 'Joue juste : ton instrument s’entend aussi sur le grand écran.'],
+  sync: ['Touche l’écran à chaque battement.', 'Tape exactement en même temps que ton équipe.', 'Chaque niveau est plus dur. Parfois, le signal disparaît : continue !'],
   photo: ['Une photo s’affiche de beaucoup trop près sur le grand écran.', 'Elle recule peu à peu : choisis ta réponse ici.', 'Une seule chance, et plus tu es rapide, plus tu marques.'],
+  spy: ['Vous recevez tous le même mot secret, sauf un joueur qui a un mot proche. Il ne le sait pas !', 'Chacun son tour, donne un indice à voix haute sans dire ton mot.', 'Votez contre l’imposteur. S’il est pris, il peut encore deviner votre mot.'],
+  dial: ['Un joueur voit une cible cachée entre deux extrêmes, comme froid et chaud.', 'Il donne un indice.', 'Place ton curseur : plus c’est près, plus vous marquez.'],
+  taboo: ['Fais deviner un maximum de mots à ton équipe en une minute.', 'Ne dis jamais les quatre mots interdits.', 'Quand l’autre équipe parle, surveille-la et buzze !'],
+  mime: ['Écris deux cartes à faire deviner.', 'On les devine en équipe : en parlant, puis en un seul mot, puis en mimant.', 'Ce sont toujours les mêmes cartes : retiens-les !'],
+  list: ['Une lettre tombe : trouve une réponse par catégorie.', 'Le premier qui finit ne laisse que 15 secondes aux autres.', 'Une idée que tu es seul à avoir vaut double.'],
+  wolf: ['Tu reçois un rôle secret : loup, voyante, voleur…', 'La nuit, touche un prénom. Des rôles peuvent changer de main !', 'Au matin, discutez, puis votez. Le village gagne si un loup est désigné.'],
+  lie: ['Écris deux choses vraies sur toi, et une fausse.', 'Cherche la fausse chez les autres.', 'Tu marques en la trouvant, et chaque fois que la tienne passe.'],
+  bomb: ['Un thème s’affiche.', 'Quand tu as la patate, dis une idée à voix haute, puis passe-la.', 'Elle explose sans prévenir : ne la garde pas !'],
   who: ['Une question s’affiche sur ton téléphone.', 'Vote en secret pour quelqu’un, même pour toi.', 'Tu marques si tu as voté comme le plus grand nombre.'],
+};
+/** For two players, or three at most in teams. Same in src/components/party/games.tsx. */
+const PARTY_DUO = {
+  who: 'À deux, vous gagnez ensemble : votez pour la même personne.', chain: 'À deux, Quizeo écrit les phrases de départ.', dial: 'À deux, vous gagnez ensemble : chacun son tour donne l’indice.',
+  taboo: 'À deux ou trois, vous jouez ensemble contre le chrono.', mime: 'À deux ou trois, vous jouez ensemble : plus les cartes partent vite, plus elles rapportent.',
 };
 const partyState = { draft: '', round: 0, raf: null, error: '', stage: '' };
 
@@ -103,6 +117,7 @@ const revealDelay = (msg) => (msg.game === 'bluff' ? msg.options.length : msg.ga
 
 /** Title and lines of the reveal, for each game. */
 const REVEAL = {
+  ...TALK_REVEAL,
   draw(msg) {
     const lines = [];
     if (msg.drawing) lines.push(msg.finders.length ? listNames(msg.finders) + (msg.finders.length > 1 ? ' ont' : ' a') + ' trouvé ton dessin' : 'Personne n’a trouvé ton dessin');
@@ -125,6 +140,7 @@ const REVEAL = {
   chain: () => ['À vous de voir !', ['Vos histoires passent sur le grand écran.']],
   world: (msg) => ['Bravo !', [msg.sent ? 'Tes créatures sont sur le grand écran.' : 'Regarde le grand écran.']],
   band: (msg) => [msg.won > 700 ? 'Quel concert !' : 'Bien joué !', msg.instrument ? ['Tu as joué ' + msg.hits.length + (msg.hits.length > 1 ? ' notes' : ' note') + ' sur ' + msg.notes.length] : []],
+  sync: (msg) => [msg.gap === null ? 'Pas de battement cette fois' : msg.gap <= 60 ? 'Incroyable !' : msg.gap <= 110 ? 'Bien synchro !' : 'Ça se travaille !', msg.gap === null ? [] : [(msg.mates.length ? 'Écart moyen avec ton équipe : ' : 'Écart moyen avec le rythme : ') + msg.gap + ' millièmes de seconde']],
   photo(msg) {
     const truth = msg.options.findIndex(o => o.truth);
     return [msg.options[truth].text, msg.playing ? [msg.vote === truth ? 'Bien vu !' : msg.vote === null ? 'Pas de réponse' : 'Raté…'] : []];
@@ -200,19 +216,23 @@ function worldParts(msg) {
   const parts = [el('h1', 'party-question', msg.full ? 'Tu as tout envoyé' : msg.question)];
   const mine = [];
   if (msg.sent) {
-    const poke = partyButton('small-btn', msg.sent > 1 ? 'Faire bouger mes ' + msg.sent + ' créatures' : 'Faire bouger ma créature', () => wsSend('party_poke'));
-    poke.disabled = msg.paused;
-    mine.push(poke);
+    const tricks = el('div', 'world-tricks');
+    tricks.append(el('p', '', msg.sent > 1 ? 'Tes ' + msg.sent + ' créatures :' : 'Ta créature :'), ...['Sauter', 'Tourner', 'Grandir'].map((name, trick) => {
+      const btn = partyButton('small-btn', name, () => wsSend('party_poke', { trick }));
+      btn.disabled = msg.paused;
+      return btn;
+    }));
+    mine.push(tricks);
   }
   if (msg.full) return [...parts, ...mine, el('p', 'party-note', 'Bravo ! Regarde-les vivre sur le grand écran.')];
-  return [...parts, el('p', 'party-hint', msg.tip), drawingPad(msg.strokes, msg.paused, { text: 'Lui donner vie', onClick: () => wsSend('party_done') }), ...mine];
+  return [...parts, ...(msg.sent ? mine : [el('p', 'party-hint', msg.tip)]), drawingPad(msg.strokes, msg.paused, { text: 'Lui donner vie', onClick: () => wsSend('party_done') })];
 }
 
-const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts };
+const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts, sync: syncParts, ...TALK_PARTS };
 
 function renderParty(msg) {
   cancelAnimationFrame(partyState.raf);
-  const turn = msg.round + '-' + (msg.step ?? 0);
+  const turn = msg.round + '-' + (msg.step ?? (msg.game === 'spy' && msg.turn) ?? 0);
   if (partyState.round !== turn) Object.assign(partyState, { round: turn, draft: '', error: '' });
   // Whoever is typing must not lose the keyboard when the screen is drawn again.
   const typing = document.activeElement?.id.startsWith('party-') && document.activeElement.id;
@@ -225,13 +245,14 @@ function renderParty(msg) {
   const head = el('div', 'game-header');
   head.append(el('div', 'game-round', msg.name + (msg.round ? ' · ' + msg.round + ' / ' + msg.total : '')), el('div', 'game-score-badge', points(msg.score)));
   head.lastChild.hidden = UNSCORED.includes(msg.game);
-  const parts = [head, partyTimer(msg)];
+  const parts = [head, msg.hidden ? el('p', 'party-hint', 'Tic, tac… personne ne sait quand elle explose') : partyTimer(msg)];
 
   if (msg.stage === 'intro') {
     const rules = el('ol', 'party-rules');
     rules.append(...PARTY_RULES[msg.game].map(r => el('li', '', r)));
     parts.push(el('h1', 'party-name', msg.name), rules);
-    if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => { if (msg.game === 'band') wakeSound(); wsSend('party_ready'); }));
+    if (msg.duo && PARTY_DUO[msg.game]) parts.push(el('p', 'party-hint', PARTY_DUO[msg.game]));
+    if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => { if (['band', 'sync'].includes(msg.game)) wakeSound(); wsSend('party_ready'); }));
   } else if (PARTS[msg.game] && msg.stage !== 'reveal') {
     if (!msg.playing && msg.game !== 'draw') parts.push(el('h1', 'party-question', msg.name), el('p', 'party-note', 'Le jeu est complet : regarde le grand écran.'));
     else parts.push(...PARTS[msg.game](msg));

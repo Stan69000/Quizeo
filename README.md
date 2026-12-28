@@ -1,29 +1,76 @@
-# Voyage DL
+# Quizeo
 
-Desktop app to download music from YouTube and Deezer playlists as MP3 files for offline listening.
+Nineteen party games on a big screen, with everybody's phone as the controller. No app to install and no account: scan a QR code, type a first name, play.
 
-Built with **Tauri v2** (Rust backend + React frontend), using `yt-dlp` and `ffmpeg` under the hood.
+The repository also holds the desktop app Quizeo grew out of, which plays the blind test and downloads YouTube and Deezer playlists as MP3 files for offline listening.
 
-## Features
+The interface is in French; code and documentation are in English.
 
-- Paste a YouTube video/playlist URL or a Deezer playlist URL
-- Automatic track listing with selection (pick which songs to download)
-- MP3 download with real-time progress tracking
-- Download queue management
-- Deezer integration: fetches playlist tracks via the Deezer API, then finds them on YouTube for download
-- Configurable download folder
-- Cross-platform: macOS (.dmg) and Windows (.msi / .nsis)
+## The games
 
-## Web version
+One code lasts the whole evening: phones follow from one game to the next, and each game counts towards the ranking of the evening.
 
-A blind test to play with friends: the host opens `/hote` on a computer or TV, players scan a QR code and answer on their phones.
+| Game | In short | Players |
+| --- | --- | --- |
+| Blind test | Name the song before the others | 2 to 100 |
+| Le Bluff | Make up a false answer and fool the others | 2 to 12 |
+| Qui de nous ? | Vote in secret for one of you | 2 to 30 |
+| Dessine et devine | Draw on your phone, the others guess | 2 to 12 |
+| Le bon chiffre | The closest number wins | 2 to 30 |
+| Photo mystère | Recognise the picture first | 2 to 30 |
+| Tous ensemble | Give the same answer without talking | 2 to 30 |
+| Le téléphone dessiné | A sentence, a drawing, a sentence… | 2 to 12 |
+| Le grand écran vivant | Your drawings come alive on the TV | 2 to 20 |
+| L’orchestre | Each phone is an instrument | 2 to 12 |
+| Synchro | Tap at exactly the same moment | 2 to 16 |
+| L’imposteur | One of you has another word and does not know it | 3 to 12 |
+| Le curseur | One clue, one scale, aim for the same spot | 2 to 16 |
+| Sans le dire | Make them guess without the forbidden words | 2 to 16 |
+| Dis, mot, mime | The same cards: told, in one word, then mimed | 2 to 16 |
+| Le petit bac | One letter, five categories, the group judges | 2 to 12 |
+| La nuit des loups | Secret roles, one night, one vote | 4 to 16 |
+| Deux vrais, un faux | Find the lie of each player | 2 to 12 |
+| La patate chaude | Say an idea and pass it on before it explodes | 2 to 16 |
+
+With two or three players, some games switch to a common score.
+
+## Run the games
+
+Needs [Node.js](https://nodejs.org/) >= 22.
 
 ```bash
 npm ci && npm --prefix game-server ci
 npm run web
 ```
 
-Then open <http://localhost:3010/hote>. Phones on the same Wi-Fi can join. Reports, corrections and player profiles are kept in `game-server/data` (`DATA_DIR`): back it up on a server. For a server, see `game-server/Dockerfile` and `game-server/docker-compose.snippet.yml`; the environment variables are described at the top of `game-server/server.js`.
+Open <http://localhost:3010/hote> on the computer or TV. Phones on the same Wi-Fi can join.
+
+To host it, see `game-server/Dockerfile` and `game-server/docker-compose.snippet.yml`; the environment variables are described at the top of `game-server/server.js`. Reports, corrections and player profiles are kept in `game-server/data` (`DATA_DIR`): back it up.
+
+```bash
+node scripts/party-test.mjs   # rules, questions and random games
+npm run test:web              # full games in headless Chrome, against the real Deezer API
+```
+
+| Path | What |
+| --- | --- |
+| `game-server/lib/party/` | Rules of the party games, one class each |
+| `game-server/lib/questions/` | Questions, words and cards |
+| `game-server/public/` | Phone pages, in plain JavaScript |
+| `src/components/party/` | Big screen, in React |
+
+# Desktop app
+
+Built with **Tauri v2** (Rust backend + React frontend), using `yt-dlp` and `ffmpeg` under the hood.
+
+## Features
+
+- Blind test on one computer or with phones on the same network
+- Paste a YouTube video/playlist URL or a Deezer playlist URL, and pick which songs to download
+- MP3 download with a queue and real-time progress
+- Deezer integration: fetches playlist tracks via the Deezer API, then finds them on YouTube for download
+- Configurable download folder
+- Cross-platform: macOS (.dmg) and Windows (.msi / .nsis)
 
 ## Prerequisites
 
@@ -81,7 +128,7 @@ File names must follow the format: `{name}-{target-triple}[.exe]`. Tauri automat
 
 | Layer    | Technology                                      |
 | -------- | ----------------------------------------------- |
-| Frontend | React 18 + TypeScript + Vite                    |
+| Frontend | React 19 + TypeScript + Vite                    |
 | Backend  | Rust via Tauri v2                                |
 | Audio    | yt-dlp (extraction) + ffmpeg (MP3 conversion)   |
 | Deezer   | Deezer public API + yt-dlp ytsearch             |

@@ -10,6 +10,9 @@ const pad = { color: 0, size: 1 };
 const SEND_EVERY_MS = 100;
 /** Below this, a move is only the finger shaking. */
 const STEP = 4;
+// Same as in game-server/lib/party/sheet.js: what the server refuses must not be shown here.
+const MAX_POINTS = 12_000;
+const MAX_STROKES = 600;
 
 function sheet(label) {
   const canvas = el('canvas', 'pad-canvas');
@@ -49,13 +52,17 @@ function drawingPad(strokes, disabled, done) {
   const mine = strokes.map(s => ({ ...s, points: [...s.points] }));
   const finish = done && partyButton('btn-primary party-btn', done.text, () => { if (current) return; finish.disabled = true; done.onClick(); });
   const sync = () => { if (finish) finish.disabled = disabled || !mine.length; };
-  const redraw = () => { show(mine); sync(); };
+  const redraw = () => { show(mine); sync(); showFull(); };
+
+  const used = () => mine.reduce((n, s) => n + s.points.length / 2, 0);
+  const full = el('p', 'pad-full', 'Ta feuille est pleine : efface un trait pour continuer.');
+  const showFull = () => { full.hidden = used() < MAX_POINTS && mine.length < MAX_STROKES; };
 
   let current = null;
   let finger = null;
   let sent = 0;
+  let room = 0;
   let timer = null;
-  redraw();
   const flush = () => {
     clearTimeout(timer);
     timer = null;
@@ -64,6 +71,7 @@ function drawingPad(strokes, disabled, done) {
     wsSend('party_ink', sent ? { op: 'more', points } : { op: 'start', color: current.color, size: current.size, points });
     sent = current.points.length;
   };
+  redraw();
   const add = (e) => {
     const r = canvas.getBoundingClientRect();
     const at = (v, start, side) => Math.round(Math.min(1000, Math.max(0, (1000 * (v - start)) / side)));
@@ -71,6 +79,8 @@ function drawingPad(strokes, disabled, done) {
     const y = at(e.clientY, r.top, r.height);
     const { points } = current;
     if (points.length && Math.hypot(x - points.at(-2), y - points.at(-1)) < STEP) return;
+    if (room <= 0) { showFull(); return; }
+    room -= 1;
     points.push(x, y);
     segment(current, Math.max(0, points.length - 4));
     timer ??= setTimeout(flush, SEND_EVERY_MS);
@@ -78,6 +88,8 @@ function drawingPad(strokes, disabled, done) {
   canvas.addEventListener('pointerdown', (e) => {
     if (disabled || finger !== null) return;
     e.preventDefault();
+    room = MAX_POINTS - used();
+    if (room <= 0 || mine.length >= MAX_STROKES) { showFull(); return; }
     finger = e.pointerId;
     canvas.setPointerCapture(finger);
     current = { color: pad.color, size: pad.size, points: [] };
@@ -93,6 +105,7 @@ function drawingPad(strokes, disabled, done) {
   });
   const lift = (e) => {
     if (e.pointerId !== finger) return;
+    if (e.type === 'pointerup') add(e);
     flush();
     finger = current = null;
   };
@@ -117,7 +130,7 @@ function drawingPad(strokes, disabled, done) {
   const undo = partyButton('small-btn', 'Annuler', () => { if (current || !mine.length) return; mine.pop(); redraw(); wsSend('party_ink', { op: 'undo' }); });
   const clear = partyButton('small-btn', 'Effacer', () => { if (current || !mine.length) return; mine.length = 0; redraw(); wsSend('party_ink', { op: 'clear' }); });
   sizes.append(undo, clear);
-  box.append(canvas, inks, sizes);
+  box.append(canvas, full, inks, sizes);
   if (finish) box.append(finish);
   return box;
 }

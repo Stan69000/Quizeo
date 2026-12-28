@@ -686,7 +686,7 @@ function showFinal({ rankings, teams, theme, together }) {
   const rank = rankings.findIndex(r => r.name === state.name) + 1;
   const mine = rankings[rank - 1];
   if (mine) {
-    state.shareText = 'Quizeo' + (['Le Bluff', 'Qui de nous ?', 'Dessine et devine', 'Le bon chiffre', 'Photo mystère', 'Tous ensemble', 'Le téléphone dessiné', 'Le grand écran vivant', 'L’orchestre'].includes(theme) ? ', ' + theme : ', blind test') + ' : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
+    state.shareText = 'Quizeo' + (['Le Bluff', 'Qui de nous ?', 'Dessine et devine', 'Le bon chiffre', 'Photo mystère', 'Tous ensemble', 'Le téléphone dessiné', 'Le grand écran vivant', 'L’orchestre', 'Synchro'].includes(theme) ? ', ' + theme : ', blind test') + ' : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
       + ' avec ' + mine.score.toLocaleString('fr') + ' pts !';
     state.result = {
       headline: mine.name + (rank === 1 ? ' gagne la partie !' : ' termine ' + rank + 'e sur ' + rankings.length),
@@ -694,11 +694,15 @@ function showFinal({ rankings, teams, theme, together }) {
       players: rankings, me: mine.name, text: state.shareText,
     };
   }
-  setText(document.getElementById('final-place'), together ? teamWord(together) + (together.best ? ' ' + together.score.toLocaleString('fr') + ' points ensemble' : '') : mine ? 'Tu termines ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length : '');
-  shareBtn.hidden = !mine || Boolean(together);
-  shareImageBtn.hidden = !mine || Boolean(together);
-  document.getElementById('podium').hidden = Boolean(together);
-  document.getElementById('final-list').hidden = Boolean(together);
+  // In Synchro only teams score: ranking their members would make no sense.
+  const teamsOnly = teams.length > 0 && rankings.every(r => r.score === teams.find(t => t.id === r.team)?.score);
+  const won = mine && teams.length > 0 && mine.score === teams[0].score;
+  const alone = Boolean(together) || teamsOnly;
+  setText(document.getElementById('final-place'), teamsOnly ? (won ? 'Ton équipe a gagné !' : 'Bien joué, la revanche vous attend !') : together ? teamWord(together) + (together.best ? ' ' + together.score.toLocaleString('fr') + ' points ensemble' : '') : mine ? 'Tu termines ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length : '');
+  shareBtn.hidden = !mine || alone;
+  shareImageBtn.hidden = !mine || alone;
+  document.getElementById('podium').hidden = alone;
+  document.getElementById('final-list').hidden = alone;
   document.getElementById('final-profile').hidden = !(inputKeep.checked && profileKey.get());
   document.getElementById('final-teams').replaceChildren(...teams.filter(t => t.size > 0).map((t, i) => {
     const row = el('div', 'score-row' + (mine?.team === t.id ? ' me' : ''));

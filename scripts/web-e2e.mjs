@@ -1297,7 +1297,7 @@ scenario('evening: surprise, games follow one another', async () => {
   await host.getByText('Soirée surprise').click();
   const played = [];
   for (let i = 0; i < 3; i++) {
-    const kind = await (await host.waitForFunction(() => (/pg-(bluff|who|draw|number|photo|together|chain|world(?!-)|band(?!-))/.exec(document.querySelector('.pg-screen')?.className)?.[1] ?? (document.querySelector('.net-game') ? 'blind' : null)), null, { timeout: 45_000 })).jsonValue();
+    const kind = await (await host.waitForFunction(() => (/pg-(bluff|who|draw|number|photo|together|chain|world(?!-)|band(?!-)|sync|spy|dial|taboo|mime|list|wolf|lie|bomb)(?= |$)/.exec(document.querySelector('.pg-screen')?.className)?.[1] ?? (document.querySelector('.net-game') ? 'blind' : null)), null, { timeout: 45_000 })).jsonValue();
     played.push(kind);
     if (kind === 'blind') {
       await host.getByText('Révéler la réponse').waitFor({ timeout: 30_000 });
@@ -1307,17 +1307,19 @@ scenario('evening: surprise, games follow one another', async () => {
       await host.getByText('Arrêter là').click();
     } else {
       await host.getByRole('button', { name: 'Commencer' }).click();
-      const asked = phones[0].locator('#party .party-question');
-      await asked.waitFor();
+      await host.locator('.pg-intro').waitFor({ state: 'detached' });
+      // Without anything written there would be nothing to look for.
+      if (kind === 'lie') await Promise.all(phones.map((p) => p.evaluate(() => wsSend('party_trio', { texts: ['un', 'deux', 'trois'] }))));
       // Without anybody answering, the host can always move on.
       const skip = host.locator('.pg-controls .pg-btn');
-      while (!/suivant|Terminer/.test(await skip.innerText())) { await skip.click(); await sleep(400); }
+      while (!/suivant|Terminer|podium|On continue/.test(await skip.innerText())) { await skip.click(); await sleep(400); }
       await host.getByText('Arrêter là').click();
     }
     await host.getByText('Classement de la soirée').click();
     if (i < 2) await host.getByText('Enchaîner').click();
   }
   assert.equal(new Set(played).size, 3, played.join());
+  if (process.env.SHOTS) console.log(`      surprise: ${played.join(", ")}`);
   await host.locator('.pg-board tbody tr').nth(2).waitFor();
   for (const p of phones) host.problems.push(...p.problems);
   return host;
@@ -1350,6 +1352,7 @@ async function scribble(phone) {
 async function openGame(host, phones, id, rounds) {
   await host.locator(`.pg-tile.pg-${id}`).click();
   await host.getByRole('button', { name: String(rounds), exact: true }).click();
+  if (!phones.length) return;
   await host.getByText(`Lancer pour ${phones.length} joueurs`).click();
   for (const p of phones) await p.getByText('Je suis prêt').tap();
 }
@@ -1550,7 +1553,7 @@ scenario('evening: Le grand écran vivant', async () => {
       await scribble(p);
       if (place === 'sea' && p === phones[0]) { await fits(p, 'world pad'); await shot(p, 'phone-world'); }
       await p.getByRole('button', { name: 'Lui donner vie' }).tap();
-      await p.getByText('Faire bouger ma créature').waitFor();
+      await p.getByText('Ta créature :').waitFor();
     }
     await host.getByText('3 créatures à l’écran').waitFor();
     if (place === 'sea') {
@@ -1562,11 +1565,13 @@ scenario('evening: Le grand écran vivant', async () => {
     await sleep(2200);
     const look = () => host.locator('.pg-world-board canvas').evaluate((c) => c.toDataURL().length);
     const before = await look();
-    await phones[0].getByText('Faire bouger ma créature').tap();
+    await phones[0].getByRole('button', { name: 'Tourner' }).tap();
     await sleep(300);
     assert.notEqual(await look(), before, 'it moves');
     await everySize(host, `world-${place}`);
     await host.getByRole('button', { name: 'C’est fini' }).click();
+    await host.locator('.pg-parade').waitFor();
+    if (place === 'sea') { await fits(phones[0], 'tricks'); await sleep(600); await everySize(host, 'world-parade'); }
     await host.getByText('Bravo les artistes').waitFor();
     await host.getByRole('button', { name: place === 'space' ? 'Terminer' : 'Décor suivant' }).click();
   }
@@ -1612,6 +1617,99 @@ scenario('evening: L’orchestre', async () => {
   return host;
 });
 
+/** Each phone taps on every beat, `late` milliseconds after it, by the clock of its own page. */
+const drum = (phones, late) => Promise.all(phones.map((p, i) => p.evaluate((ms) => {
+  const area = document.querySelector('.band-pad');
+  const { notes, duration_ms } = band.msg;
+  notes.forEach((n) => setTimeout(() => area.dispatchEvent(new PointerEvent('pointerdown', { cancelable: true })), band.end - duration_ms + n.at + ms - performance.now()));
+}, late(i))));
+
+scenario('evening: Synchro, together', async () => {
+  const { host, phones } = await party(['Ana', 'Bob']);
+  await openGame(host, phones, 'sync', 3);
+  for (let level = 1; level <= 3; level++) {
+    await phones[0].getByText(`Niveau ${level} :`).waitFor();
+    if (level === 1) { await phones[0].locator('.band-pad').tap(); await everySize(host, 'sync-card'); await shot(phones[0], 'phone-sync-card'); }
+    await host.getByRole('button', { name: 'On joue' }).click();
+    await host.locator('.pg-score').waitFor();
+    await sleep(1300);
+    await drum(phones, (i) => i * 60);
+    await sleep(4200);
+    if (level === 1) { await everySize(host, 'sync-play'); await shot(phones[0], 'phone-sync-play'); }
+    if (level === 3) { await sleep(4500); await shot(host, 'sync-dark'); await shot(phones[0], 'phone-sync-dark'); }
+    await host.locator('.pg-squads strong').waitFor();
+    const won = Number(norm(await host.locator('.pg-squads strong').innerText()).replace(/\D/g, ''));
+    assert.ok(won > 300, `in time (${won})`);
+    if (level === 1) { await sleep(500); await shot(host, 'sync-reveal'); await shot(phones[0], 'phone-sync-reveal'); }
+    await host.getByRole('button', { name: level === 3 ? 'Terminer' : 'Niveau suivant' }).click();
+  }
+  await host.getByText('Résultat de l’équipe').waitFor();
+  for (const p of phones) host.problems.push(...p.problems);
+  return host;
+});
+
+scenario('evening: Synchro, teams', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé', 'Léo', 'Max']);
+  await openGame(host, phones, 'sync', 3);
+  await host.locator('.pg-squads li').nth(1).waitFor();
+  await phones[0].getByText('Équipe des').waitFor();
+  await everySize(host, 'sync-teams-card');
+  await host.getByRole('button', { name: 'On joue' }).click();
+  await host.locator('.pg-score').waitFor();
+  await sleep(1300);
+  await drum(phones, (i) => i * 35);
+  await sleep(4300);
+  await everySize(host, 'sync-teams-play');
+  await host.locator('.pg-squads strong').first().waitFor();
+  await sleep(500);
+  await everySize(host, 'sync-teams-reveal');
+  await host.getByText('Arrêter là').click();
+  await host.getByText('Résultats finaux').waitFor();
+  assert.equal(await host.locator('.net-final .team-scores > div').count(), 2);
+  await sleep(1500);
+  await shot(host, 'sync-teams-final');
+  assert.equal(await host.locator('.net-podium').count(), 0, 'teams, not players');
+  await phones[0].getByText('Équipe des Rouges').waitFor();
+  assert.ok(!(await phones[0].locator('#podium').isVisible()));
+  await phones[0].getByText(/Ton équipe a gagné|la revanche/).waitFor();
+  await shot(phones[0], 'phone-sync-final');
+  for (const p of phones) host.problems.push(...p.problems);
+  return host;
+});
+
+scenario('evening: a drawing keeps its shape on the big screen', async () => {
+  const { host, phones } = await party(['Ana', 'Bob']);
+  await openGame(host, phones, 'world', 3);
+  const sheet = phones[0].locator('.pad-canvas');
+  await sheet.waitFor();
+  // A "1": thin, and not the same once mirrored.
+  const line = [[380, 330], [520, 200], [520, 800]];
+  const to = await sheet.boundingBox();
+  const at = ([x, y]) => [to.x + (x * to.width) / 1000, to.y + (y * to.height) / 1000];
+  await phones[0].mouse.move(...at(line[0]));
+  await phones[0].mouse.down();
+  for (const point of line.slice(1)) await phones[0].mouse.move(...at(point), { steps: 12 });
+  await phones[0].mouse.up();
+  await shot(phones[0], 'phone-one');
+  await phones[0].getByRole('button', { name: 'Lui donner vie' }).tap();
+  await host.getByText('1 créature à l’écran').waitFor();
+  await sleep(900);
+  await shot(host, 'one-arrival');
+  await sleep(4000);
+  await shot(host, 'one-swims');
+  await sleep(12_000);
+  await shot(host, 'one-later');
+  await host.getByRole('button', { name: 'C’est fini' }).click();
+  await host.locator('.pg-parade canvas').waitFor();
+  await sleep(500);
+  await shot(host, 'one-parade');
+  // Black where the "1" was drawn, white where its mirror image would be.
+  const dark = await host.locator('.pg-parade canvas').evaluate((c) => [[520, 500], [450, 265], [480, 500], [590, 265]].map(([x, y]) => c.getContext('2d').getImageData((x * c.width) / 1000, (y * c.height) / 1000, 1, 1).data[0] < 128));
+  assert.deepEqual(dark, [true, true, false, false]);
+  for (const p of phones) host.problems.push(...p.problems);
+  return host;
+});
+
 scenario('evening: Photo mystère', async () => {
   const { host, phones } = await party(['Ana', 'Bob']);
   await openGame(host, phones, 'photo', 6);
@@ -1642,6 +1740,397 @@ scenario('evening: Photo mystère', async () => {
   return host;
 });
 
+/** Nothing cut on the big screen either: the host does not scroll during a game. */
+async function everyBoard(host, label) {
+  await sleep(700);
+  await everySize(host, label);
+  for (const [name, width, height] of SIZES.slice(0, 3)) {
+    await host.setViewportSize({ width, height });
+    const [inside, room] = await host.locator('.pg-stage').evaluate((e) => [e.scrollHeight, e.clientHeight]);
+    assert.ok(inside <= room + 1, `${label} ${name}: ${inside} in ${room}`);
+  }
+  await host.setViewportSize({ width: 1440, height: 900 });
+}
+async function eachPhone(phones, label) {
+  for (const p of phones) await fits(p, label);
+}
+const nameOf = (phone) => phone.evaluate(() => state.name);
+const holderOf = async (phones, find) => { for (let i = 0; i < 20; i++) { for (const p of phones) if (await p.evaluate(find)) return p; await sleep(100); } return null; };
+const others = (phones, one) => phones.filter((p) => p !== one);
+const press = (p, name) => p.getByRole('button', { name }).tap();
+const nextStage = (host, name) => host.locator(`.pg-screen[data-stage="${name}"]`).waitFor({ timeout: 20_000 });
+const finish = (host, phones) => { for (const p of phones) host.problems.push(...p.problems); return host; };
+
+scenario('home: nineteen games, every size, nothing sticks out', async () => {
+  const { host, phones } = await party(['Ana', 'Bob']);
+  await host.getByText('2 joueurs dans la salle').waitFor();
+  for (const [name, width, height] of SIZES) {
+    await host.setViewportSize({ width, height });
+    await fits(host, `home ${name}`);
+    await host.screenshot({ path: `${process.env.SHOTS ?? tmpdir()}/home19-${name}.png`, fullPage: true });
+    const out = await host.locator('.pg-tile').evaluateAll((tiles) => tiles.filter((t) => { const r = document.createRange(); r.selectNodeContents(t); const [a, b] = [r.getBoundingClientRect(), t.getBoundingClientRect()]; return a.right > b.right - 8 || a.bottom > b.bottom - 4; }).map((t) => t.innerText));
+    assert.deepEqual(out, [], `${name}: text out of its tile`);
+  }
+  await host.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await host.locator('button.pg-tile').count(), 19);
+  let sorted = 0;
+  for (const mood of ['Musique et rythme', 'Dessin', 'Bluff', 'Défis', 'Entre nous', 'À voix haute']) {
+    await host.getByRole('button', { name: mood, exact: true }).click();
+    sorted += await host.locator('button.pg-tile').count();
+  }
+  assert.equal(sorted, 19, 'every game in one mood');
+  await shot(host, 'home19-mood');
+  await host.getByRole('button', { name: 'Tous les jeux' }).click();
+  for (const id of ['spy', 'wolf']) {
+    await host.locator(`.pg-tile.pg-${id}`).click();
+    assert.ok(await host.locator('.pg-sheet .pg-btn').isDisabled(), `${id} needs more players`);
+    await shot(host, `sheet-${id}`);
+    await host.getByRole('button', { name: 'Tous les jeux' }).click();
+  }
+  return finish(host, phones);
+});
+
+scenario('evening: L’imposteur', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé', 'Maximilien']);
+  await openGame(host, phones, 'spy', 2);
+  await nextStage(host, 'secret');
+  await everyBoard(host, 'spy-secret');
+  await shot(phones[0], 'phone-spy-hidden');
+  await phones[0].locator('.secret-card').tap();
+  await shot(phones[0], 'phone-spy-word');
+  const words = [];
+  for (const p of phones) { if (p !== phones[0]) await p.locator('.secret-card').tap(); words.push(await p.locator('.secret-card strong').innerText()); await press(p, 'J’ai vu'); }
+  const odd = phones[words.findIndex((w) => words.filter((x) => x === w).length === 1)];
+  const word = words.find((w) => words.filter((x) => x === w).length > 1);
+  await nextStage(host, 'clue');
+  for (let turn = 0; turn < 8; turn++) {
+    const speaker = await host.locator('.pg-chips .is-on').innerText();
+    let p;
+    for (const q of phones) if ((await nameOf(q)) === speaker) p = q;
+    await p.getByText('À toi de parler').waitFor();
+    if (!turn) { await everyBoard(host, 'spy-clue'); await shot(p, 'phone-spy-speak'); await shot(others(phones, p)[0], 'phone-spy-listen'); }
+    await press(p, 'C’est dit');
+    if (turn < 7) await host.waitForFunction((s) => document.querySelector('.pg-chips .is-on')?.innerText !== s, speaker);
+  }
+  await nextStage(host, 'debate');
+  await everyBoard(host, 'spy-debate');
+  for (const p of phones) await press(p, 'prêt à voter');
+  await nextStage(host, 'vote');
+  await shot(phones[0], 'phone-spy-vote');
+  const oddName = await nameOf(odd);
+  for (const p of others(phones, odd)) await press(p, oddName);
+  await odd.locator('.party-choices button').first().tap();
+  await nextStage(host, 'guess');
+  await everyBoard(host, 'spy-guess');
+  await shot(odd, 'phone-spy-guess');
+  await odd.locator('#party-guess').fill(word);
+  await press(odd, 'Proposer');
+  await nextStage(host, 'reveal');
+  await host.getByText('vole la victoire').waitFor();
+  await everyBoard(host, 'spy-reveal');
+  await shot(odd, 'phone-spy-reveal');
+  await eachPhone(phones, 'spy');
+  return finish(host, phones);
+});
+
+scenario('evening: Le curseur', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé', 'Léo', 'Max']);
+  await openGame(host, phones, 'dial', 4);
+  for (let round = 1; round <= 4; round++) {
+    await host.locator('.pg-bar', { hasText: `${round} / 4` }).waitFor();
+    await nextStage(host, 'clue');
+    const giver = await holderOf(phones, () => Boolean(document.getElementById('party-phrase')));
+    if (round === 1) {
+      await everyBoard(host, 'dial-clue');
+      await giver.locator('#party-phrase').fill('8 sur 10');
+      await press(giver, 'Envoyer');
+      await giver.getByText('Pas de chiffre').waitFor();
+      await shot(giver, 'phone-dial-clue');
+    }
+    const target = await giver.evaluate(() => { const z = document.querySelector('.dial-hit'); return Math.round(parseFloat(z.style.left) + parseFloat(z.style.width) / 2); });
+    await giver.locator('#party-phrase').fill('Une soupe oubliée sur la table');
+    await press(giver, 'Envoyer');
+    await nextStage(host, 'guess');
+    if (round === 1) await everyBoard(host, 'dial-guess');
+    for (const [i, p] of others(phones, giver).entries()) {
+      await p.locator('#party-dial').waitFor();
+      if (round === 1 && !i) {
+        const box = await p.locator('#party-dial').boundingBox();
+        await p.mouse.click(box.x + box.width * 0.25, box.y + 40);
+        assert.ok(Math.abs(Number(await p.locator('#party-dial').inputValue()) - 22) < 8, 'a finger moves the cursor');
+        await shot(p, 'phone-dial-guess');
+      }
+      await p.locator('#party-dial').evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input')); }, Math.max(0, Math.min(100, target + i * 9)));
+      await press(p, 'C’est ici');
+    }
+    await nextStage(host, 'reveal');
+    if (round === 1) { await everyBoard(host, 'dial-reveal'); await shot(giver, 'phone-dial-reveal'); }
+    await host.locator('.pg-controls .pg-btn').click();
+  }
+  await host.getByText('Résultats finaux').waitFor();
+  return finish(host, phones);
+});
+
+scenario('evening: Sans le dire', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé', 'Léo', 'Max']);
+  await openGame(host, phones, 'taboo', 2);
+  for (let turn = 1; turn <= 4; turn++) {
+    await host.locator('.pg-bar', { hasText: `${turn} / 4` }).waitFor();
+    if (turn === 1) await everyBoard(host, 'taboo-pass');
+    const speaker = await holderOf(phones, () => [...document.querySelectorAll('button')].some((b) => b.textContent === 'C’est parti' && b.offsetParent));
+    if (turn === 1) await shot(speaker, 'phone-taboo-pass');
+    await press(speaker, 'C’est parti');
+    await nextStage(host, 'talk');
+    await speaker.getByRole('button', { name: 'Trouvé' }).waitFor();
+    const rival = await holderOf(phones, () => Boolean(document.querySelector('.is-bad')));
+    const word = await speaker.locator('.talk-card strong').innerText();
+    if (turn === 1) { await sleep(600); await shot(speaker, 'phone-taboo-speak'); await shot(rival, 'phone-taboo-watch'); }
+    assert.equal(await rival.locator('.talk-card strong').innerText(), word);
+    for (let i = 0; i < 3; i++) await press(speaker, 'Trouvé');
+    await press(rival, 'Mot interdit');
+    await press(speaker, 'Passer');
+    if (turn === 1) { await everyBoard(host, 'taboo-talk'); const mate = await holderOf(phones, () => /Devine à voix/.test(document.getElementById('party').textContent)); if (mate) await shot(mate, 'phone-taboo-mate'); }
+    await host.getByRole('button', { name: 'Fin du tour' }).click();
+    await nextStage(host, 'reveal');
+    await host.getByText('3 mots pour').waitFor();
+    if (turn === 1) { await everyBoard(host, 'taboo-reveal'); await shot(speaker, 'phone-taboo-reveal'); }
+    await host.locator('.pg-controls .pg-btn').click();
+  }
+  await host.getByText('Égalité').waitFor();
+  assert.equal(await host.locator('.net-podium').count(), 0);
+  await shot(host, 'taboo-final');
+  return finish(host, phones);
+});
+
+async function playMime(host, phones, shots) {
+  for (const [i, p] of phones.entries()) {
+    if (!i && shots) { await shot(p, 'phone-mime-write'); await press(p, 'Donne-moi une idée'); await p.waitForFunction(() => document.getElementById('party-phrase').value); await press(p, 'Ajouter'); }
+    else { await p.locator('#party-phrase').fill(`Un héros ${i}`); await press(p, 'Ajouter'); }
+    await p.getByText('Carte 2 sur 2').waitFor();
+    assert.equal(await p.locator('#party-phrase').inputValue(), '');
+    await p.locator('#party-phrase').fill(`Un métier ${i}`);
+    await press(p, 'Ajouter');
+  }
+  for (let phase = 1; phase <= 3; phase++) {
+    await nextStage(host, 'pass');
+    if (shots) await everyBoard(host, `mime-pass-${phase}`);
+    const speaker = await holderOf(phones, () => [...document.querySelectorAll('button')].some((b) => b.textContent === 'C’est parti' && b.offsetParent));
+    if (shots) await shot(speaker, `phone-mime-pass-${phase}`);
+    await press(speaker, 'C’est parti');
+    await nextStage(host, 'talk');
+    for (let i = 0; i < 12; i++) {
+      if (i === 4 && phase === 1 && shots) { await everyBoard(host, 'mime-talk'); await shot(speaker, 'phone-mime-speak'); }
+      await press(speaker, 'Trouvé');
+    }
+    await nextStage(host, 'reveal');
+    await host.getByText('Toutes les cartes sont trouvées').waitFor();
+    if (shots && phase === 1) await everyBoard(host, 'mime-reveal');
+    await host.locator('.pg-controls .pg-btn').click();
+  }
+}
+scenario('evening: Dis, mot, mime', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé', 'Léo']);
+  await openGame(host, phones, 'mime', 12);
+  await nextStage(host, 'write');
+  await everyBoard(host, 'mime-write');
+  await playMime(host, phones, true);
+  await host.locator('.net-final .team-scores').waitFor();
+  return finish(host, phones);
+});
+
+scenario('evening: Le petit bac', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
+  await openGame(host, phones, 'list', 2);
+  await nextStage(host, 'fill');
+  await everyBoard(host, 'list-fill');
+  const letter = await host.locator('.pg-letter').innerText();
+  const [ana, bob, zoe] = phones;
+  await bob.locator('#party-list-0').fill(`${letter}icorne`);
+  await bob.locator('#party-list-1').pressSequentially(`${letter}ap`);
+  for (let i = 0; i < 5; i++) await ana.locator(`#party-list-${i}`).fill(i === 2 ? '9 fautes' : `${letter}icorne ${'abcde'[i]}`.replace(' a', ''));
+  await shot(ana, 'phone-list-fill');
+  await press(ana, 'J’ai fini');
+  await bob.getByText('Ana a fini').waitFor();
+  assert.equal(await bob.locator('#party-list-1').inputValue(), `${letter}ap`, 'what is being typed stays');
+  assert.equal(await bob.evaluate(() => document.activeElement.id), 'party-list-1', 'and so does the keyboard');
+  await bob.locator('#party-list-1').pressSequentially('in');
+  await shot(bob, 'phone-list-hurry');
+  await host.getByText('dépêchez-vous').waitFor();
+  await nextStage(host, 'check');
+  await everyBoard(host, 'list-check');
+  assert.match(norm(await host.locator('.pg-options').innerText()), /\+100/);
+  await zoe.getByRole('button', { name: /Ana/ }).tap();
+  await zoe.getByText('tu refuses').waitFor();
+  await bob.getByRole('button', { name: /Ana/ }).tap();
+  await host.getByText('refusé par le groupe').waitFor();
+  await shot(zoe, 'phone-list-check');
+  await shot(host, 'list-refused');
+  while (!(await host.locator('.pg-screen[data-stage="reveal"]').count())) {
+    const before = await host.locator('.pg-stage h1').innerText();
+    for (const p of phones) await p.getByRole('button', { name: 'C’est jugé' }).tap();
+    await host.waitForFunction((t) => document.querySelector('.pg-stage h1')?.innerText !== t, before);
+  }
+  await everyBoard(host, 'list-reveal');
+  await host.getByRole('button', { name: 'Lettre suivante' }).click();
+  await nextStage(host, 'fill');
+  assert.equal(await ana.locator('#party-list-0').inputValue(), '', 'empty again');
+  return finish(host, phones);
+});
+
+scenario('evening: La nuit des loups', async () => {
+  const names = ['Ana', 'Bob', 'Zoé', 'Léo', 'Max', 'Lou', 'Jo'];
+  const { host, phones } = await party(names);
+  await openGame(host, phones, 'wolf', 1);
+  await nextStage(host, 'role');
+  await everyBoard(host, 'wolf-role');
+  const roles = [];
+  for (const [i, p] of phones.entries()) {
+    await p.locator('.secret-card').tap();
+    roles.push(await p.locator('.secret-card strong').innerText());
+    await shot(p, `phone-wolf-role-${i}`);
+    await press(p, 'J’ai compris');
+  }
+  assert.deepEqual([...roles].sort(), ['Fou', 'Insomniaque', 'Loup', 'Loup', 'Villageois', 'Voleur', 'Voyante']);
+  await nextStage(host, 'night');
+  await everyBoard(host, 'wolf-night');
+  await shot(phones[roles.indexOf('Voyante')], 'phone-wolf-night');
+  const wolfAt = roles.indexOf('Loup');
+  const thief = roles.indexOf('Voleur');
+  for (const [i, p] of phones.entries()) await p.getByRole('button', { name: names[i === wolfAt ? thief : wolfAt], exact: true }).tap();
+  await nextStage(host, 'dawn');
+  for (const role of ['Voyante', 'Voleur', 'Insomniaque']) {
+    const p = phones[roles.indexOf(role)];
+    await p.locator('.secret-card').tap();
+    if (role !== 'Insomniaque') assert.match(await p.locator('.secret-card').innerText(), /Loup/);
+    await shot(p, `phone-wolf-dawn-${role}`);
+  }
+  await everyBoard(host, 'wolf-dawn');
+  for (const p of phones) await press(p, 'J’ai lu');
+  await nextStage(host, 'debate');
+  await everyBoard(host, 'wolf-debate');
+  for (const p of phones) await press(p, 'prêt à voter');
+  await nextStage(host, 'vote');
+  for (const [i, p] of phones.entries()) await p.getByRole('button', { name: names[i === thief ? wolfAt : thief], exact: true }).tap();
+  await nextStage(host, 'reveal');
+  await host.getByText('Le village gagne').waitFor();
+  await sleep(800);
+  await everyBoard(host, 'wolf-reveal');
+  await shot(phones[thief], 'phone-wolf-reveal');
+  await eachPhone(phones, 'wolf');
+  return finish(host, phones);
+});
+
+scenario('evening: Deux vrais, un faux', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
+  await openGame(host, phones, 'lie', 1);
+  await nextStage(host, 'write');
+  await everyBoard(host, 'lie-write');
+  for (const [i, p] of phones.entries()) {
+    for (const [n, text] of ['J’ai déjà dormi dans un phare en pleine tempête', `Je sais jongler avec ${i + 3} balles`, 'J’ai rencontré le président'].entries()) await p.locator(`#party-trio-${n}`).fill(text);
+    if (!i) await shot(p, 'phone-lie-write');
+    await press(p, 'Envoyer');
+  }
+  for (let round = 1; round <= 3; round++) {
+    await host.locator('.pg-bar', { hasText: `${round} / 3` }).waitFor();
+    await nextStage(host, 'vote');
+    if (round === 1) await everyBoard(host, 'lie-vote');
+    const author = await holderOf(phones, () => /ton mensonge/.test(document.getElementById('party').textContent));
+    const [x, y] = others(phones, author);
+    if (round === 1) { await shot(x, 'phone-lie-vote'); await shot(author, 'phone-lie-author'); }
+    await press(x, 'J’ai rencontré');
+    await press(y, 'dans un phare');
+    await nextStage(host, 'reveal');
+    await host.getByRole('heading', { name: / a piégé .* !/ }).waitFor();
+    if (round === 1) { await everyBoard(host, 'lie-reveal'); await shot(x, 'phone-lie-reveal'); }
+    await host.locator('.pg-controls .pg-btn').click();
+  }
+  await host.getByText('Résultats finaux').waitFor();
+  return finish(host, phones);
+});
+
+scenario('evening: La patate chaude', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
+  await openGame(host, phones, 'bomb', 3);
+  await nextStage(host, 'card');
+  await everyBoard(host, 'bomb-card');
+  await nextStage(host, 'hot');
+  for (let i = 0; i < 6; i++) {
+    const holder = await host.locator('.pg-potato strong').innerText();
+    let p;
+    for (const q of phones) if ((await nameOf(q)) === holder) p = q;
+    await p.getByRole('button', { name: 'Passer la patate' }).waitFor();
+    if (!i) { await sleep(900); await shot(p, 'phone-bomb-hold'); await shot(others(phones, p)[0], 'phone-bomb-wait'); await everyBoard(host, 'bomb-hot'); }
+    await press(p, 'Passer la patate');
+    await host.waitForFunction((h) => document.querySelector('.pg-potato strong')?.innerText !== h, holder);
+  }
+  await host.getByRole('button', { name: 'Faire exploser' }).click();
+  await nextStage(host, 'reveal');
+  await everyBoard(host, 'bomb-reveal');
+  await shot(phones[0], 'phone-bomb-reveal');
+  await host.getByRole('button', { name: 'Manche suivante' }).click();
+  await nextStage(host, 'card');
+  return finish(host, phones);
+});
+
+scenario('duo: who, chain, draw, dial, taboo and mime for two', async () => {
+  const { host, phones } = await party(['Ana', 'Bob']);
+  const [ana, bob] = phones;
+  const again = async () => { await host.getByText('Classement de la soirée').click(); await host.getByText('Autre jeu').click(); };
+  await openGame(host, [], 'who', 6);
+  await host.getByText('Lancer pour 2 joueurs').click();
+  await host.getByText('vous gagnez ensemble').waitFor();
+  await ana.getByText('vous gagnez ensemble').waitFor();
+  await everySize(host, 'duo-intro');
+  await shot(ana, 'phone-duo-intro');
+  for (const p of phones) await press(p, 'Je suis prêt');
+  for (const p of phones) await p.locator('.option-btn', { hasText: 'Bob' }).tap();
+  await host.getByText('Ensemble :').waitFor();
+  await host.getByText('Arrêter là').click();
+  await host.getByText('Résultat de l’équipe').waitFor();
+  await again();
+
+  await openGame(host, phones, 'chain', 1);
+  await host.getByText('Étape 1 sur 2').waitFor();
+  for (const p of phones) { await p.getByRole('button', { name: 'J’ai fini' }).waitFor(); await scribble(p); await press(p, 'J’ai fini'); }
+  for (const p of phones) { await p.locator('.pad-view').waitFor(); await p.locator('#party-phrase').fill('Un poisson, je crois'); await press(p, 'Envoyer'); }
+  await nextStage(host, 'reveal');
+  await sleep(1000);
+  await shot(host, 'duo-chain');
+  await host.getByText('Arrêter là').click();
+  await again();
+
+  await openGame(host, phones, 'draw', 1);
+  await nextStage(host, 'pick');
+  const drawer = await holderOf(phones, () => Boolean(document.querySelector('#party .option-btn')));
+  await drawer.locator('.option-btn').first().tap();
+  await drawer.locator('.pad-canvas').waitFor();
+  await others(phones, drawer)[0].locator('#party-guess').fill(await drawer.locator('.party-question').innerText());
+  await press(others(phones, drawer)[0], 'Proposer');
+  await nextStage(host, 'reveal');
+  await host.getByText('Arrêter là').click();
+  await again();
+
+  await openGame(host, phones, 'taboo', 2);
+  await nextStage(host, 'pass');
+  await everyBoard(host, 'duo-taboo-pass');
+  const speaker = await holderOf(phones, () => [...document.querySelectorAll('button')].some((b) => b.textContent === 'C’est parti' && b.offsetParent));
+  await press(speaker, 'C’est parti');
+  await press(speaker, 'Trouvé');
+  assert.equal(await others(phones, speaker)[0].locator('.talk-card').count(), 0);
+  await host.getByRole('button', { name: 'Fin du tour' }).click();
+  await everyBoard(host, 'duo-taboo-reveal');
+  await host.getByText('Arrêter là').click();
+  await host.getByText('Résultat de l’équipe').waitFor();
+  await again();
+
+  await openGame(host, phones, 'mime', 12);
+  await nextStage(host, 'write');
+  await playMime(host, phones, false);
+  await host.getByText('Résultat de l’équipe').waitFor();
+  await shot(host, 'duo-mime-final');
+  return finish(host, phones);
+});
+
 scenario('evening: number of players, latecomer, kicked, screens of every size', async () => {
   const { host, phones: [ana, bob], pin } = await party(['Ana', 'Bob']);
   for (const [name, width, height] of [['desktop', 1440, 900], ['tv', 1920, 1080], ['small', 1024, 740], ['phone', 375, 812]]) {
@@ -1652,7 +2141,7 @@ scenario('evening: number of players, latecomer, kicked, screens of every size',
   await host.setViewportSize({ width: 1440, height: 900 });
   await host.getByRole('button', { name: 'Clair / sombre' }).click();
   await shot(host, 'home-light');
-  await host.locator('.pg-tile.pg-who').click();
+  await host.locator('.pg-tile.pg-spy').click();
   await host.getByRole('button', { name: 'Il faut au moins 3 joueurs' }).waitFor();
   await host.getByText('Tous les jeux').click();
   await host.locator('.pg-tile.pg-bluff').click();

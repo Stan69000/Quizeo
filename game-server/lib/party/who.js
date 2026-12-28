@@ -7,6 +7,11 @@ const VOTE_MS = 30_000;
 const AGREED = 1000;
 
 class Who extends PartyGame {
+  constructor(...args) {
+    super(...args);
+    if (this.duo) this.shareScore(AGREED);
+  }
+
   blank() { return { vote: null }; }
 
   begin() {

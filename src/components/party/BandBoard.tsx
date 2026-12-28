@@ -5,6 +5,7 @@ import '../../../game-server/public/instruments.js';
 import { BandNote, PartyView } from '../../types';
 import { NetworkGameState } from '../../hooks/useNetworkGame';
 import { getAudioCtx } from '../../lib/sound';
+import { SoundGate } from './SoundGate';
 
 declare global {
   // Defined by instruments.js, which the phone pages load too.
@@ -18,9 +19,9 @@ declare global {
 const CLOCK_TRIES = 5;
 /** Sounds are asked for a little ahead, so that a slow frame is not heard. */
 const AHEAD_S = 0.2;
-/** Under the phones, to keep everybody together. */
-const GUIDE = 0.22;
-const ALONE = 0.5;
+const LOUD = 0.5;
+/** An instrument whose player has just missed its notes. */
+const QUIET = 0.1;
 const SEEN_BEATS = 8;
 const COLOURS = ['#ffd23f', '#1fd1c1', '#ff8fb8', '#ff9f1c', '#9ddb6a', '#a9c1ff'];
 
@@ -51,9 +52,12 @@ export function BandBoard({ party, sync, hits, send }: BandBoardProps) {
       const { sync: s, party: p } = live.current;
       return (duration_ms - (p.paused || !s ? p.remaining_ms : s.end - performance.now())) / 1000;
     };
-    const taken = new Set(musicians.map((m) => m.instrument));
-    const score = Object.entries(parts).flatMap(([instrument, notes]) => notes.map((n) => ({ ...n, instrument, time: (lead + n.at) * beat })));
-    for (let i = lead - 4; i < lead; i++) score.push({ at: i - lead, keys: [0], beats: 1, instrument: 'click', time: i * beat });
+    const players = (instrument: string) => musicians.filter((m) => m.instrument === instrument).map((m) => m.name);
+    const taken = Object.fromEntries(Object.keys(parts).map((id) => [id, players(id)]));
+    /** Heard while somebody plays it well, so that everybody hears what they bring. */
+    const isPlayed = (names: string[], i: number) => i < 2 || names.some((name) => { const mine = live.current.hits[name] ?? {}; return i - 1 in mine || i - 2 in mine; });
+    const score = Object.entries(parts).flatMap(([instrument, notes]) => notes.map((n, i) => ({ ...n, i, instrument, time: (lead + n.at) * beat })));
+    for (let i = lead - 4; i < lead; i++) score.push({ i, at: i - lead, keys: [0], beats: 1, instrument: 'click', time: i * beat });
     score.sort((a, b) => a.time - b.time);
     let done = elapsed();
     let ctx: AudioContext | null = null;
@@ -64,7 +68,7 @@ export function BandBoard({ party, sync, hits, send }: BandBoardProps) {
       const until = now + AHEAD_S;
       for (const n of score) {
         if (n.time <= done || n.time > until) continue;
-        const volume = n.instrument === 'click' ? 0.4 : taken.has(n.instrument) ? GUIDE : ALONE;
+        const volume = n.instrument === 'click' ? 0.4 : !taken[n.instrument].length || isPlayed(taken[n.instrument], n.i) ? LOUD : QUIET;
         globalThis.quizeoBand.play(ctx, ctx.destination, n.instrument, n.keys, { when: ctx.currentTime + n.time - now, length: n.beats * beat, volume });
       }
       done = Math.max(done, until);
@@ -85,6 +89,7 @@ export function BandBoard({ party, sync, hits, send }: BandBoardProps) {
     return (
       <div className="pg-stage pg-band-stage">
         <h1>{party.question}</h1>
+        <SoundGate />
         <canvas ref={ref} className="pg-score" role="img" aria-label="Partition qui défile" />
       </div>
     );
@@ -98,7 +103,13 @@ export function BandBoard({ party, sync, hits, send }: BandBoardProps) {
           <p className="pg-answer">+{(party.won ?? 0).toLocaleString('fr')}</p>
           <p className="pg-hint">{(party.won ?? 0) > 700 ? 'Quel concert !' : (party.won ?? 0) > 350 ? 'Ça commence à sonner !' : 'Une répétition de plus, et c’est la gloire'}</p>
         </>
-      ) : <p className="pg-hint">Essayez vos instruments, et montez le son des téléphones</p>}
+      ) : (
+        <>
+          <p className="pg-hint">Entraînement : touchez votre téléphone quand la boule entre dans le cercle</p>
+          <p className="pg-fact">Montez le son des téléphones. Pendant le morceau, votre instrument sortira aussi d’ici tant que vous jouez juste.</p>
+          <SoundGate />
+        </>
+      )}
       <ul className="pg-found">{musicians.map((m) => <li key={m.name}>{m.name} : {names[m.instrument].toLocaleLowerCase('fr')}</li>)}</ul>
     </div>
   );

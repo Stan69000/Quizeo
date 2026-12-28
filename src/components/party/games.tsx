@@ -6,6 +6,9 @@ import { shuffle } from '../../lib/quiz';
 
 export type GameId = 'blind' | PartyGameId;
 
+export const MOODS = ['Musique et rythme', 'Dessin', 'Bluff', 'Défis', 'Entre nous', 'À voix haute'] as const;
+export type Mood = typeof MOODS[number];
+
 export interface GameInfo {
   name: string;
   line: string;
@@ -15,57 +18,99 @@ export interface GameInfo {
   minutes: number;
   /** Same choices as in game-server/lib/party.js. */
   rounds: number[];
+  mood: Mood;
+  /** What changes for two players, or three at most in teams. Same in game-server/public/party.js. */
+  duo?: string;
 }
 
 export const GAMES: Record<GameId, GameInfo> = {
   blind: {
-    name: 'Blind test', line: 'Reconnais la chanson avant les autres', min: 1, max: 100, minutes: 15, rounds: [],
+    name: 'Blind test', line: 'Reconnais la chanson avant les autres', mood: 'Musique et rythme', min: 1, max: 100, minutes: 15, rounds: [],
     rules: ['Une chanson démarre sur le grand écran.', 'Chacun répond ou buzze sur son téléphone.', 'Plus tu es rapide, plus tu marques.'],
   },
   bluff: {
-    name: 'Le Bluff', line: 'Invente une fausse réponse, piège les autres', min: 2, max: 12, minutes: 10, rounds: [4, 6, 8],
+    name: 'Le Bluff', line: 'Invente une fausse réponse, piège les autres', mood: 'Bluff', min: 2, max: 12, minutes: 10, rounds: [4, 6, 8],
     rules: ['Une question insolite s’affiche.', 'Chacun invente une fausse réponse crédible.', 'Trouve la vraie, et marque aussi si on croit la tienne.'],
   },
   who: {
-    name: 'Qui de nous ?', line: 'Votez en secret, puis découvrez le résultat', min: 3, max: 30, minutes: 5, rounds: [6, 10, 15],
+    name: 'Qui de nous ?', line: 'Votez en secret, puis découvrez le résultat', mood: 'Entre nous', duo: 'À deux, vous gagnez ensemble : votez pour la même personne.', min: 2, max: 30, minutes: 5, rounds: [6, 10, 15],
     rules: ['Une question s’affiche : « Qui parle le plus en dormant ? »', 'Chacun vote en secret sur son téléphone, même pour soi.', 'Tu marques si tu as voté comme le plus grand nombre.'],
   },
   draw: {
-    name: 'Dessine et devine', line: 'Dessine sur ton téléphone, les autres devinent', min: 3, max: 12, minutes: 10, rounds: [1, 2, 3],
+    name: 'Dessine et devine', line: 'Dessine sur ton téléphone, les autres devinent', mood: 'Dessin', min: 2, max: 12, minutes: 10, rounds: [1, 2, 3],
     rules: ['Chacun son tour, on choisit un mot et on le dessine.', 'Les autres tapent ce qu’ils voient sur le grand écran.', 'Plus on trouve vite, plus on marque. Le dessinateur aussi.'],
   },
   number: {
-    name: 'Le bon chiffre', line: 'Donne un nombre, le plus proche gagne', min: 2, max: 30, minutes: 6, rounds: [5, 8, 12],
+    name: 'Le bon chiffre', line: 'Donne un nombre, le plus proche gagne', mood: 'Défis', min: 2, max: 30, minutes: 6, rounds: [5, 8, 12],
     rules: ['Une question dont la réponse est un nombre s’affiche.', 'Chacun tape son estimation en secret.', 'Les plus proches marquent, avec un bonus pour la réponse exacte.'],
   },
   photo: {
-    name: 'Photo mystère', line: 'Reconnais la photo avant tout le monde', min: 2, max: 30, minutes: 5, rounds: [6, 10, 15],
+    name: 'Photo mystère', line: 'Reconnais la photo avant tout le monde', mood: 'Défis', min: 2, max: 30, minutes: 5, rounds: [6, 10, 15],
     rules: ['Une photo s’affiche, vue de beaucoup trop près.', 'Elle recule peu à peu : choisis ta réponse sur ton téléphone.', 'Une seule chance, et plus tu es rapide, plus tu marques.'],
   },
   together: {
-    name: 'Tous ensemble', line: 'Donnez la même réponse sans vous parler', min: 2, max: 30, minutes: 5, rounds: [5, 8, 12],
+    name: 'Tous ensemble', line: 'Donnez la même réponse sans vous parler', mood: 'Entre nous', min: 2, max: 30, minutes: 5, rounds: [5, 8, 12],
     rules: ['Une question toute simple s’affiche : « Un fruit rouge ? »', 'Écris la réponse que les autres vont écrire aussi.', 'Plus vous êtes d’accord, plus l’équipe marque. Personne ne perd.'],
   },
   chain: {
-    name: 'Le téléphone dessiné', line: 'Une phrase, un dessin, une phrase… et tout se déforme', min: 3, max: 12, minutes: 10, rounds: [1, 2, 3],
+    name: 'Le téléphone dessiné', line: 'Une phrase, un dessin, une phrase… et tout se déforme', mood: 'Dessin', duo: 'À deux, Quizeo écrit les phrases de départ.', min: 2, max: 12, minutes: 10, rounds: [1, 2, 3],
     rules: ['Chacun écrit une phrase drôle, un autre la dessine.', 'Le suivant décrit le dessin, sans avoir vu la phrase, et ainsi de suite.', 'À la fin, l’écran raconte chaque histoire. Personne ne perd.'],
   },
   world: {
-    name: 'Le grand écran vivant', line: 'Tes dessins prennent vie sur la télé', min: 2, max: 20, minutes: 5, rounds: [1, 2, 3],
+    name: 'Le grand écran vivant', line: 'Tes dessins prennent vie sur la télé', mood: 'Dessin', min: 2, max: 20, minutes: 5, rounds: [1, 2, 3],
     rules: ['Dessine une créature sur ton téléphone.', 'Envoie-la : elle nage, saute ou flotte aussitôt ici.', 'Fais-la bouger, puis dessine la suivante.'],
   },
   band: {
-    name: 'L’orchestre', line: 'Chaque téléphone devient un instrument', min: 2, max: 12, minutes: 4, rounds: [1, 3, 5],
-    rules: ['Chacun reçoit un instrument sur son téléphone : montez le son.', 'Touche le gros bouton quand une note arrive sur la ligne.', 'L’écran bat la mesure et joue les instruments qui manquent.'],
+    name: 'L’orchestre', line: 'Chaque téléphone devient un instrument', mood: 'Musique et rythme', min: 2, max: 12, minutes: 4, rounds: [1, 3, 5],
+    rules: ['Chacun reçoit un instrument sur son téléphone : montez le son.', 'Touche l’écran quand la boule entre dans le cercle.', 'Si tu joues juste, ton instrument s’entend ici. Sinon, il se tait.'],
+  },
+  sync: {
+    name: 'Synchro', line: 'Tapez tous exactement au même moment', mood: 'Musique et rythme', min: 2, max: 16, minutes: 5, rounds: [3, 5, 8],
+    rules: ['Suis le rythme et touche ton téléphone à chaque battement.', 'Plus ton équipe tape en même temps, plus elle marque.', 'Chaque niveau est plus dur : plus vite, à trous, puis dans le noir.'],
+  },
+  spy: {
+    name: 'L’imposteur', line: 'L’un de vous a un autre mot, et ne le sait pas', mood: 'Bluff', min: 3, max: 12, minutes: 12, rounds: [2, 3, 5],
+    rules: ['Vous recevez tous le même mot secret, sauf un joueur qui a un mot proche.', 'Chacun son tour, donnez un indice à voix haute sans dire le mot.', 'Votez contre l’imposteur. S’il est pris, il peut encore deviner votre mot.'],
+  },
+  dial: {
+    name: 'Le curseur', line: 'Un indice, une échelle : visez au même endroit', mood: 'Entre nous', duo: 'À deux, vous gagnez ensemble : chacun son tour donne l’indice.', min: 2, max: 16, minutes: 10, rounds: [4, 6, 8],
+    rules: ['Un joueur voit une cible cachée entre deux extrêmes, comme froid et chaud.', 'Il donne un indice : « Un café oublié ».', 'Les autres placent leur curseur. Plus c’est près, plus tout le monde marque.'],
+  },
+  taboo: {
+    name: 'Sans le dire', line: 'Fais deviner sans les mots interdits', mood: 'À voix haute', duo: 'À deux ou trois, vous jouez ensemble contre le chrono.', min: 2, max: 16, minutes: 10, rounds: [2, 3, 4],
+    rules: ['Fais deviner un maximum de mots à ton équipe en une minute.', 'Quatre mots sont interdits à chaque carte.', 'L’équipe adverse voit la carte, et buzze à la moindre faute.'],
+  },
+  mime: {
+    name: 'Dis, mot, mime', line: 'Les mêmes cartes : racontées, puis mimées', mood: 'À voix haute', duo: 'À deux ou trois, vous jouez ensemble : plus les cartes partent vite, plus elles rapportent.', min: 2, max: 16, minutes: 15, rounds: [12, 18, 24],
+    rules: ['Écrivez des cartes : un personnage, un métier, un animal…', 'Faites-les deviner à votre équipe : en parlant, puis en un seul mot, puis en mimant.', 'Ce sont toujours les mêmes cartes : retenez-les !'],
+  },
+  list: {
+    name: 'Le petit bac', line: 'Une lettre, cinq catégories, zéro pitié', mood: 'Défis', min: 2, max: 12, minutes: 10, rounds: [2, 3, 5],
+    rules: ['Une lettre tombe : trouve une réponse pour chaque catégorie.', 'Le premier qui finit ne laisse que 15 secondes aux autres.', 'Le groupe juge les réponses. Une idée que tu es seul à avoir vaut double.'],
+  },
+  wolf: {
+    name: 'La nuit des loups', line: 'Un rôle secret, une nuit, un seul vote', mood: 'Bluff', min: 4, max: 16, minutes: 7, rounds: [1, 2, 3],
+    rules: ['Chacun reçoit un rôle secret : loup, voyante, voleur…', 'La nuit, tout le monde touche un prénom. Des rôles peuvent changer de main !', 'Au matin, discutez, puis votez. Le village gagne si un loup est désigné.'],
+  },
+  lie: {
+    name: 'Deux vrais, un faux', line: 'Trois choses sur toi, une seule est fausse', mood: 'Entre nous', min: 2, max: 12, minutes: 8, rounds: [1, 2, 3],
+    rules: ['Écris deux choses vraies sur toi, et une fausse.', 'Les autres cherchent la fausse.', 'Tu marques en la trouvant, et chaque fois que la tienne passe.'],
+  },
+  bomb: {
+    name: 'La patate chaude', line: 'Trouve un mot et passe-la avant l’explosion', mood: 'Défis', min: 2, max: 16, minutes: 4, rounds: [3, 5, 8],
+    rules: ['Un thème s’affiche : « Des choses rouges ».', 'Quand tu as la patate, dis une idée à voix haute, puis passe-la.', 'Elle explose sans prévenir : ne la garde pas !'],
   },
 };
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
 
-const ROUNDS_LABEL: Partial<Record<GameId, string>> = { draw: 'Tours par joueur', chain: 'Parties', world: 'Décors', band: 'Morceaux' };
+const ROUNDS_LABEL: Partial<Record<GameId, string>> = { draw: 'Tours par joueur', chain: 'Parties', world: 'Décors', band: 'Morceaux', sync: 'Niveaux',
+  spy: 'Manches', dial: 'Manches', taboo: 'Tours par équipe', mime: 'Cartes', list: 'Lettres', wolf: 'Nuits', lie: 'Tours par joueur', bomb: 'Manches',
+};
 export const roundsLabel = (id: GameId) => ROUNDS_LABEL[id] ?? 'Questions';
 
 /** One turn each is already long, and so is one story each. */
-export const defaultRounds = (id: GameId) => GAMES[id].rounds[id === 'draw' || id === 'chain' ? 0 : 1];
+const LONG: GameId[] = ['draw', 'chain', 'wolf', 'lie'];
+export const defaultRounds = (id: GameId) => GAMES[id].rounds[LONG.includes(id) ? 0 : 1];
 
 const canPlay = (id: GameId, players: number) => players >= GAMES[id].min && players <= GAMES[id].max;
 
@@ -97,6 +142,15 @@ const ART: Record<string, ReactNode> = {
   chain: <><path d="M10 14h52v36H34L20 62V50H10z" {...shape} /><path d="M22 27h28M22 38h18" {...line} /><path d="M46 60h44v30H46z" {...shape} /><path d="M53 82q8-18 15-6t15-9" {...line} /></>,
   world: <><path d="M10 14h80v58H10zM36 88h28" {...shape} /><path d="M28 43q16-20 36 0-20 20-36 0l-8-9v18zM55 40v1" {...line} /></>,
   band: <><path d="M36 74V24l44-10v50" {...line} strokeWidth={7} /><ellipse cx="26" cy="76" rx="13" ry="10" {...shape} /><ellipse cx="70" cy="66" rx="13" ry="10" {...shape} /></>,
+  sync: <><circle cx="50" cy="50" r="17" {...shape} /><circle cx="50" cy="50" r="30" {...line} strokeDasharray="14 10" /><circle cx="50" cy="50" r="43" {...line} /></>,
+  spy: <><circle cx="50" cy="40" r="24" {...shape} /><path d="M14 34h72M28 32q2-24 22-24t22 24" {...shape} /><path d="M33 44h34M42 44v3M58 44v3" {...line} strokeWidth={7} /><path d="M16 92q4-26 34-26t34 26z" {...shape} /></>,
+  dial: <><path d="M8 74a42 42 0 0 1 84 0z" {...shape} /><path d="M50 74 68 42M26 52l5 4M50 40v6" {...line} /><circle cx="50" cy="74" r="7" fill="#2b0a2f" /></>,
+  taboo: <><path d="M12 16h76v50H52L34 84V66H12z" {...shape} /><path d="M36 30l28 22M64 30 36 52" {...line} strokeWidth={7} /></>,
+  mime: <><circle cx="50" cy="20" r="12" {...shape} /><path d="M50 34v28M50 42 24 28l-8-14M50 42l26 4 10-16M50 62 30 90M50 62l22 26" {...line} strokeWidth={7} /></>,
+  list: <><path d="M20 10h60v80H20z" {...shape} /><path d="M32 30h4M46 30h22M32 48h4M46 48h22M32 66h4M46 66h14" {...line} /></>,
+  wolf: <><path d="M16 10l18 16h32l18-16v42L62 78 50 92 38 78 16 52z" {...shape} /><path d="M34 48l8 5M66 48l-8 5M44 74h12" {...line} /></>,
+  lie: <><path d="M8 24h84v20H8zM8 54h84v20H8z" {...shape} /><path d="M18 34l5 5 9-10M18 59l11 10M29 59 18 69M44 34h36M44 64h36" {...line} strokeWidth={4} /></>,
+  bomb: <><circle cx="44" cy="58" r="32" {...shape} /><path d="M66 34l10-10q8-8 14 2" {...line} strokeWidth={6} /><path d="M32 52q2-10 12-12M88 40l4 6M78 12V6M94 14l5-4" {...line} /></>,
   photo: <><path d="M10 30h20l8-12h24l8 12h20v52H10z" {...shape} /><circle cx="50" cy="55" r="17" {...line} /><circle cx="50" cy="55" r="6" fill="#2b0a2f" /></>,
 };
 

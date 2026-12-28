@@ -36,6 +36,8 @@ export interface NetworkGameState {
   sync: { end: number; trip: number } | null;
   /** When each note was played, for each musician. */
   hits: Record<string, Record<number, number>>;
+  /** How late each of them was, in milliseconds. */
+  offs: Record<string, Record<number, number>>;
   evening: Evening;
   reconnecting: boolean;
   error: string | null;
@@ -68,6 +70,7 @@ const INITIAL_STATE: NetworkGameState = {
   creatures: [],
   sync: null,
   hits: {},
+  offs: {},
   evening: { games: [], rankings: [] },
   reconnecting: false,
   error: null,
@@ -128,19 +131,24 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
         ...prev, phase: 'party', party: msg, paused: msg.paused,
         sync: sameStage && prev.sync ? prev.sync : { end: performance.now() + msg.remaining_ms, trip: Infinity },
         hits: msg.stage === 'play' ? prev.hits : {},
+        offs: msg.stage === 'play' ? prev.offs : {},
       };
     }
     case 'party_creature':
       if (msg.op === 'all') return { ...prev, creatures: msg.creatures };
       if (msg.op === 'add') return { ...prev, creatures: [...prev.creatures, msg.creature] };
-      return { ...prev, creatures: prev.creatures.map((c) => (c.name === msg.name ? { ...c, pokes: (c.pokes ?? 0) + 1 } : c)) };
+      return { ...prev, creatures: prev.creatures.map((c) => (c.name === msg.name ? { ...c, pokes: (c.pokes ?? 0) + 1, trick: msg.trick } : c)) };
     case 'party_clock': {
       const now = performance.now();
       const trip = now - msg.at;
       return prev.sync && trip < prev.sync.trip ? { ...prev, sync: { end: now + msg.left - trip / 2, trip } } : prev;
     }
     case 'party_hit':
-      return { ...prev, hits: { ...prev.hits, [msg.name]: { ...prev.hits[msg.name], [msg.note]: performance.now() } } };
+      return {
+        ...prev,
+        hits: { ...prev.hits, [msg.name]: { ...prev.hits[msg.name], [msg.note]: performance.now() } },
+        offs: { ...prev.offs, [msg.name]: { ...prev.offs[msg.name], [msg.note]: msg.off } },
+      };
     case 'party_ink': {
       if (msg.op === 'all') return { ...prev, strokes: msg.strokes };
       if (msg.op === 'start') return { ...prev, strokes: [...prev.strokes, msg.stroke] };

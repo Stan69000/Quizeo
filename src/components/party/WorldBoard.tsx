@@ -1,9 +1,9 @@
 /** Big screen of Le grand écran vivant: the drawings swim, jump or float, each with its own pace. */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Creature, PartyView } from '../../types';
 import { playBuzzSound } from '../../lib/sound';
-import { cutOut } from './strokes';
+import { cutOut, paint, SMALLEST } from './strokes';
 
 type Place = 'sea' | 'forest' | 'space';
 type Scene = { ctx: CanvasRenderingContext2D; w: number; h: number; t: number };
@@ -13,8 +13,8 @@ const chance = (id: number, n: number) => { const x = Math.sin((id + 1) * 127.1 
 /** Goes to and fro between 0 and 1. */
 const shuttle = (x: number) => { const r = ((x % 2) + 2) % 2; return r < 1 ? r : 2 - r; };
 
-const ARRIVAL_S = 1.8;
-const JUMP_S = 0.9;
+const ARRIVAL_S = 2.6;
+const TRICK_S = 1;
 const SLICES = 28;
 
 function gradient({ ctx, w, h }: Scene, ...colours: string[]) {
@@ -96,39 +96,44 @@ const BACKDROPS: Record<Place, (s: Scene) => void> = {
 
 interface Pose { x: number; y: number; turn: number; wide: number; tall: number; wave: number }
 
-/** Where a creature is, by its middle. `jump` goes from 0 to 1 when its author pokes it. */
-const MOVES: Record<Place, (id: number, s: Scene, size: number, jump: number) => Pose> = {
-  sea(id, { w, h, t }, size, jump) {
-    const speed = 0.035 + 0.05 * chance(id, 1);
-    const phase = t * speed + chance(id, 2) * 2;
-    const margin = size * 0.6;
-    // Eased at both ends, so that it turns round instead of flipping.
-    const towards = Math.cos(((phase % 2) + 2) % 2 * Math.PI - Math.PI / 2);
+/** Where a creature is, by its middle. `size`: its width at sea, where it leaves by the side, else its longest side. `age`: seconds since it joined the others. Never mirrored: a drawing stays as it was made. */
+const MOVES: Record<Place, (id: number, s: Scene, size: number, age: number) => Pose> = {
+  sea(id, { w, h, t }, size, age) {
+    // Always to the right, then back in from the left.
+    const speed = 0.03 + 0.035 * chance(id, 1);
+    const wide = w + size * 1.1;
     return {
-      x: margin + (w - 2 * margin) * shuttle(phase),
-      y: h * (0.17 + 0.62 * chance(id, 3)) + Math.sin(t * 0.9 + id) * h * 0.025 - Math.sin(jump * Math.PI) * h * 0.12,
-      turn: jump * Math.PI * 2, wide: Math.max(-1, Math.min(1, towards * 6)) || 0.01, tall: 1, wave: 0.05 + jump * 0.08,
+      x: ((((0.5 + age * speed) % 1) + 1) % 1) * wide - size * 0.55,
+      y: h * (0.2 + 0.58 * chance(id, 3)) + Math.sin(t * 0.9 + id) * h * 0.025,
+      turn: Math.sin(t * 0.9 + id + 1) * 0.06, wide: 1, tall: 1, wave: 0.05,
     };
   },
-  forest(id, { w, h, t }, size, jump) {
+  forest(id, { w, h, t }, size) {
     const pace = 1.4 + chance(id, 1);
     const hop = Math.abs(Math.sin(t * pace + id));
     const margin = size * 0.6;
     const landing = 1 - Math.min(1, hop * 4);
     return {
       x: margin + (w - 2 * margin) * shuttle(t * (0.015 + 0.025 * chance(id, 2)) + chance(id, 3) * 2),
-      y: h * (0.66 + 0.24 * chance(id, 4)) - size * 0.3 - hop * h * 0.06 - Math.sin(jump * Math.PI) * h * 0.3,
-      turn: Math.sin(t * pace + id) * 0.07, wide: 1 + landing * 0.12, tall: 1 - landing * 0.14, wave: 0,
+      y: h * (0.66 + 0.24 * chance(id, 4)) - size * 0.3 - hop * h * 0.06,
+      turn: Math.sin(t * pace + id) * 0.07, wide: 1 + landing * 0.08, tall: 1 - landing * 0.1, wave: 0,
     };
   },
-  space(id, { w, h, t }, size, jump) {
+  space(id, { w, h, t }, size) {
     return {
       x: w / 2 + (w / 2 - size * 0.6) * Math.sin(t * (0.05 + 0.06 * chance(id, 1)) + id * 2.4),
       y: h * 0.52 + h * 0.31 * Math.sin(t * (0.07 + 0.06 * chance(id, 2)) + id * 1.7),
-      turn: Math.sin(t * 0.4 + id) * 0.35 + jump * Math.PI * 2, wide: 1 + Math.sin(jump * Math.PI) * 0.5, tall: 1 + Math.sin(jump * Math.PI) * 0.5, wave: 0.02,
+      turn: Math.sin(t * 0.4 + id) * 0.18, wide: 1, tall: 1, wave: 0,
     };
   },
 };
+
+/** What its author makes it do, same order as in game-server/public/party.js. `p` goes from 0 to 1. */
+const TRICKS: ((pose: Pose, p: number, h: number) => Pose)[] = [
+  (pose, p, h) => ({ ...pose, y: pose.y - Math.sin(p * Math.PI) * h * 0.25 }),
+  (pose, p) => ({ ...pose, turn: pose.turn + p * Math.PI * 2 }),
+  (pose, p) => { const big = 1 + Math.sin(p * Math.PI) * 0.9; return { ...pose, wide: pose.wide * big, tall: pose.tall * big }; },
+];
 
 interface Living { image: HTMLCanvasElement; bornAt: number; pokes: number; pokedAt: number }
 
@@ -166,32 +171,33 @@ export function WorldBoard({ party, creatures }: { party: PartyView; creatures: 
       for (const c of all) {
         let it = living.get(c.id);
         if (!it) {
-          it = { image: cutOut(c.strokes), bornAt: first ? -ARRIVAL_S : t, pokes: c.pokes ?? 0, pokedAt: -JUMP_S };
+          it = { image: cutOut(c.strokes), bornAt: first ? -ARRIVAL_S - 100 * chance(c.id, 2) : t, pokes: c.pokes ?? 0, pokedAt: -TRICK_S };
           living.set(c.id, it);
           if (!first) playBuzzSound(c.id);
         }
         if ((c.pokes ?? 0) !== it.pokes) { it.pokes = c.pokes ?? 0; it.pokedAt = t; }
         const { image } = it;
-        const scale = (base * (0.85 + 0.3 * chance(c.id, 7))) / Math.max(image.width, image.height);
+        const scale = (base * (0.85 + 0.3 * chance(c.id, 7))) / Math.max(image.width, image.height, SMALLEST);
         const [iw, ih] = [image.width * scale, image.height * scale];
-        const jump = Math.min(1, (t - it.pokedAt) / JUMP_S) % 1;
-        const pose = MOVES[place](c.id, scene, Math.max(iw, ih), calm ? 0 : jump);
-        // Comes in big, in the middle, then joins the others.
+        const trick = Math.min(1, (t - it.pokedAt) / TRICK_S) % 1;
+        const idle = MOVES[place](c.id, scene, place === 'sea' ? iw : Math.max(iw, ih), t - it.bornAt - ARRIVAL_S);
+        const pose = calm ? idle : TRICKS[c.trick ?? 0](idle, trick, h);
+        // Comes in big, in the middle, upright and still, then joins the others.
         const age = Math.min(1, (t - it.bornAt) / ARRIVAL_S);
-        const joined = age < 0.45 ? 0 : 1 - (1 - (age - 0.45) / 0.55) ** 3;
+        const joined = age < 0.6 ? 0 : 1 - (1 - (age - 0.6) / 0.4) ** 3;
         const x = w / 2 + (pose.x - w / 2) * joined;
-        const y = h / 2 + (pose.y - h / 2) * joined;
-        const zoom = Math.min(1, age * 5) * (1 + 1.1 * (1 - joined));
+        const y = h * 0.54 + (pose.y - h * 0.54) * joined;
+        const zoom = Math.min(1, age * 5) * (1 + 0.9 * (1 - joined));
 
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(pose.turn * joined);
-        ctx.scale((joined < 1 ? Math.sign(pose.wide) * Math.max(0.6, Math.abs(pose.wide)) : pose.wide) * zoom, pose.tall * zoom);
+        ctx.scale(pose.wide * zoom, pose.tall * zoom);
         if (pose.wave && !calm) {
           const slice = image.width / SLICES;
           for (let i = 0; i < SLICES; i++) {
-            // The tail, on the left, moves more than the head.
-            const bend = Math.sin(t * 6 + c.id + i * 0.28) * ih * pose.wave * (1.4 - i / SLICES);
+            // The tail, on the left, moves more than the head. One soft bend, in proportion to the thinner side: a thin line must not break up.
+            const bend = Math.sin(t * 5 + c.id - (i / SLICES) * 2.5) * Math.min(iw, ih) * pose.wave * (1 - i / SLICES) * joined;
             ctx.drawImage(image, i * slice, 0, slice, image.height, -iw / 2 + (i * iw) / SLICES, -ih / 2 + bend, iw / SLICES + 0.6, ih);
           }
         } else ctx.drawImage(image, -iw / 2, -ih / 2, iw, ih);
@@ -214,11 +220,47 @@ export function WorldBoard({ party, creatures }: { party: PartyView; creatures: 
     return () => cancelAnimationFrame(frame);
   }, [place]);
 
+  const shown = useParade(party, creatures.length);
   const authors = [...new Set(creatures.map((c) => c.name))];
   return (
     <div className="pg-world-board">
       <canvas ref={ref} role="img" aria-label={creatures.length ? `Créatures de ${authors.join(', ')}` : 'Décor encore vide'} />
-      <h1>{party.stage === 'reveal' ? 'Bravo les artistes !' : party.question}</h1>
+      {shown && <Portrait key={shown.id} creature={creatures[shown.id]} />}
+      <h1>{party.stage !== 'reveal' ? party.question : shown ? 'Le défilé des artistes' : 'Bravo les artistes !'}</h1>
+    </div>
+  );
+}
+
+/** Which drawing is shown alone at the end, if any. */
+function useParade({ stage, parade = 0, paused, duration_ms, remaining_ms }: PartyView, count: number) {
+  const [at, setAt] = useState(count);
+  useEffect(() => {
+    if (stage !== 'reveal' || !parade) return;
+    const start = performance.now() - (duration_ms - remaining_ms);
+    const look = () => setAt(Math.floor((performance.now() - start) / parade));
+    look();
+    if (paused) return;
+    const timer = window.setInterval(look, 100);
+    return () => window.clearInterval(timer);
+  }, [stage, parade, paused, duration_ms, remaining_ms]);
+  return stage === 'reveal' && parade && at < count ? { id: at } : null;
+}
+
+/** The sheet itself, exactly as it was drawn. */
+function Portrait({ creature: { name, strokes } }: { creature: Creature }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const draw = () => { if (ref.current) paint(ref.current, strokes); };
+    draw();
+    window.addEventListener('resize', draw);
+    return () => window.removeEventListener('resize', draw);
+  }, [strokes]);
+  return (
+    <div className="pg-parade">
+      <figure>
+        <canvas ref={ref} className="pg-canvas" role="img" aria-label={`Dessin de ${name}`} />
+        <figcaption>{name}</figcaption>
+      </figure>
     </div>
   );
 }

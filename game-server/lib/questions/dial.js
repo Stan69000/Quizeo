@@ -1,0 +1,10 @@
+/** Opposites of Le curseur: a matter of taste or feeling, so that a clue can fall anywhere in between. No people nor looks to judge. */
+
+module.exports = `Froid/Chaud|Lent/Rapide|Petit/Énorme|Facile/Difficile|Calme/Bruyant|Inutile/Indispensable|Ennuyeux/Passionnant|Mauvais/Délicieux|Léger/Lourd|Fragile/Solide|
+Pas cher/Hors de prix|Banal/Bizarre|Rassurant/Terrifiant|Triste/Joyeux|Mou/Dur|Vieux/Moderne|Rare/Courant|Sucré/Salé|Propre/Sale|Lisse/Piquant|
+Pour les petits/Pour les grands|À faire seul/À faire à plusieurs|Discret/Impossible à rater|Oublié demain/Inoubliable|Reposant/Épuisant|Sérieux/Ridicule|Sans danger/Très dangereux|Silencieux/Assourdissant|Sent mauvais/Sent bon|Corvée/Plaisir|
+Moche/Magnifique|Court/Interminable|Pas drôle/Hilarant|Simple/Compliqué|Sec/Trempé|Doux/Rugueux|Faible/Surpuissant|Pratique/Encombrant|Du matin/Du soir|D’hiver/D’été|
+Ça se mange/Surtout pas|Cadeau raté/Cadeau parfait|Petite bêtise/Grosse bêtise|Petit bobo/Urgence|Mauvais animal de compagnie/Animal de compagnie idéal|Mauvais super-pouvoir/Super-pouvoir génial|Petit mensonge/Énorme mensonge|Tenue de plage/Tenue de gala|Mauvaise excuse/Excuse en béton|Métier tranquille/Métier stressant|
+Goûter léger/Festin|Facile à cacher/Impossible à cacher|Inutile sur une île déserte/Vital sur une île déserte|Ne fait pas peur/Donne des cauchemars|Vite fait/Prend des heures|Se casse vite/Dure toute la vie|Vu tous les jours/Vu une fois dans sa vie|À garder pour soi/À raconter à tous|Pas du tout collant/Très collant|Mauvais pour danser/Parfait pour danser|
+Film à fuir/Chef-d’œuvre|Jamais au petit-déjeuner/Parfait au petit-déjeuner|Tient dans la poche/Il faut un camion|Vole très mal/Vole très bien|Personne ne connaît/Tout le monde connaît|Un caprice/Un vrai besoin|Ne se partage pas/Se partage toujours|Animal paresseux/Animal infatigable|Mauvaise surprise/Bonne surprise|Pas pressé/Tout de suite`
+  .split('|').map((line) => line.trim().split('/')).map(([left, right]) => ({ text: `${left} ou ${right.charAt(0).toLocaleLowerCase('fr')}${right.slice(1)} ?`, left, right }));

@@ -5,11 +5,11 @@ export function getAudioCtx(): AudioContext {
   if (!_sharedAudioCtx || _sharedAudioCtx.state === 'closed') {
     _sharedAudioCtx = new AudioContext();
   }
-  if (_sharedAudioCtx.state === 'suspended') {
-    _sharedAudioCtx.resume();
-  }
+  if (_sharedAudioCtx.state !== 'running') _sharedAudioCtx.resume().catch(() => {});
   return _sharedAudioCtx;
 }
+// After a reload, browsers keep the sound blocked until somebody touches the page.
+for (const event of ['pointerup', 'keydown']) document.addEventListener(event, () => { if (_sharedAudioCtx) getAudioCtx(); });
 
 interface Note { freq: number; at?: number; dur: number; type?: OscillatorType; volume?: number }
 
@@ -66,3 +66,7 @@ export function playPodiumSound() {
     ...chord(2.84, [523, 659, 784, 1047], 1.6),
   ]);
 }
+
+/** La patate chaude. Always the same pace: it must not tell when it bursts. */
+export const playTickSound = () => playNotes([{ freq: 1250, dur: 0.05, type: 'square', volume: 0.08 }]);
+export const playBoomSound = () => playNotes([[180, 0, 0.9], [90, 0, 1.1], [130, 0.05, 0.7], [320, 0, 0.25]].map(([freq, at, dur]) => ({ freq, at, dur, type: 'sawtooth', volume: 0.22 })));
