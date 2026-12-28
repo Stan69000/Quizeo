@@ -46,7 +46,19 @@ export interface AnalyzeProgressEvent {
   status: string;
 }
 
+/** Film a track comes from. */
+export interface FilmMatch {
+  /** French title. */
+  film: string;
+  /** Title in English, or in the original language. */
+  original: string;
+}
+
 export interface QuizTrack {
+  /** Deezer id, only on the web. */
+  id?: string;
+  /** Only known on the web, and only for some tracks. */
+  film?: FilmMatch | null;
   title: string;
   artist: string;
   album: string | null;
@@ -64,12 +76,14 @@ export interface PlaylistSearchResult {
   id: number;
   title: string;
   nb_tracks: number;
+  /** Tracks that still have a preview. Only known on the web. */
+  playable?: number;
   creator: string;
   picture_medium: string;
 }
 
 export type QuizMode = 'qcm' | 'free' | 'multi' | 'chrono' | 'elimination' | 'network';
-export type QuizTarget = 'title' | 'artist' | 'both' | 'decade';
+export type QuizTarget = 'title' | 'artist' | 'both' | 'film' | 'decade' | 'mixed';
 export type QuizDifficulty = 'easy' | 'medium' | 'hard' | 'expert';
 
 export interface QuizSettings {
@@ -85,20 +99,19 @@ export interface QuizSettings {
   jukebox: boolean;
   /** Keyboard buzz keys, one per player (empty string = no key assigned). */
   keyBindings: string[];
-  /** Network mode: WebSocket server URL (e.g. wss://quiz.stan-bouchet.fr). */
+  /** Network mode: WebSocket server URL (e.g. wss://quiz.example.org). */
   serverUrl: string;
 }
 
 // ── Network multiplayer types ─────────────────────────────────────────────────
 
 export type NetworkPhase =
-  | 'idle'
   | 'connecting'
   | 'lobby'
+  | 'waiting'
   | 'countdown'
   | 'playing'
   | 'reveal'
-  | 'scoreboard'
   | 'final'
   | 'error';
 
@@ -107,37 +120,102 @@ export interface NetworkPlayer {
   score: number;
   streak: number;
   rank: number;
+  connected: boolean;
+  team: number | null;
+  /** null when the game is played without lives. */
+  lives: number | null;
+  /** Round in which the last life was lost. */
+  out: number | null;
+}
+
+export interface NetworkTeam {
+  id: number;
+  size: number;
+  /** Average of its members' scores. */
+  score: number;
+}
+
+export interface NetworkOptions {
+  /** 0 means everyone for themselves. */
+  teams: number;
+  /** The last round is worth double. */
+  finale: boolean;
+  jokers: boolean;
+  /** The first to buzz answers aloud, the host judges. */
+  buzzer: boolean;
+  /** Three lives, the last one standing wins. */
+  lives: boolean;
+}
+
+export interface NetworkClock {
+  paused: boolean;
+  buzz: { name: string; team: number | null } | null;
 }
 
 export interface ScoreDelta {
   name: string;
   delta: number;
   correct: boolean;
+  /** False for those who did not buzz. */
+  tried: boolean;
 }
 
-/** Outbound messages from the host (Tauri) to the game server. */
+export interface NetworkQuestion extends NetworkClock {
+  options: string[];
+  round: number;
+  total: number;
+  duration_ms: number;
+  remaining_ms: number;
+  finale: boolean;
+}
+
+export interface NetworkReveal {
+  correct_index: number;
+  deltas: ScoreDelta[];
+  /** Eliminated in this round. */
+  out: string[];
+  /** Nothing left to play. */
+  over: boolean;
+  rankings: NetworkPlayer[];
+  teams: NetworkTeam[];
+}
+
+/** Kept by the server so that players can report it. */
+export interface ReportedTrack { id?: string; title: string; artist: string; film: string }
+
+/** Messages from the host to the game server. */
 export type HostOutMessage =
-  | { type: 'start_game'; total_rounds: number }
-  | { type: 'start_round'; options: string[]; correct_index: number; duration_ms: number }
-  | { type: 'countdown_ack' }
+  | ({ type: 'configure' } & NetworkOptions)
+  | { type: 'start_game'; total_rounds: number; theme: string }
+  | { type: 'start_round'; options: string[]; correct_index: number; duration_ms: number; label: string; track: ReportedTrack; kind: QuizTarget }
   | { type: 'reveal_answer' }
-  | { type: 'show_scoreboard' }
+  | { type: 'pause' }
+  | { type: 'resume' }
+  | { type: 'skip_round' }
+  | { type: 'judge'; correct: boolean; show_answer?: boolean }
+  | { type: 'adjust_score'; name: string; delta: number }
   | { type: 'next_round' }
   | { type: 'end_game' }
+  | { type: 'close_room' }
   | { type: 'kick_player'; name: string };
 
-/** Inbound messages from the game server to the host. */
+/** Messages from the game server to the host. */
 export type HostInMessage =
-  | { type: 'room_created'; pin: string }
-  | { type: 'player_joined'; name: string; count: number }
-  | { type: 'player_left'; name: string; count: number }
-  | { type: 'player_disconnected'; name: string }
-  | { type: 'game_started'; total_rounds: number }
-  | { type: 'countdown_done' }
-  | { type: 'round_started'; options: string[]; duration_ms: number; round: number; total: number }
+  | { type: 'room_created'; pin: string; token: string; remote_key: string }
+  | {
+      type: 'host_rejoined'; phase: NetworkPhase; round: number; total: number;
+      players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions; question: NetworkQuestion | null; reveal: NetworkReveal | null;
+      remote_key: string; remote: boolean;
+    }
+  | { type: 'players'; players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions }
+  | { type: 'reaction'; emoji: number; name: string }
+  | { type: 'ready_for_round'; round: number; total: number }
+  | { type: 'countdown'; n: number; round: number; total: number }
+  | ({ type: 'round_started' } & NetworkQuestion)
+  | ({ type: 'clock' } & NetworkClock)
+  | { type: 'remote'; connected: boolean }
   | { type: 'answer_count'; answered: number; total: number }
-  | { type: 'answer_revealed'; correct_index: number; deltas: ScoreDelta[]; rankings: NetworkPlayer[] }
-  | { type: 'scoreboard'; rankings: NetworkPlayer[] }
-  | { type: 'game_ended'; rankings: NetworkPlayer[] }
-  | { type: 'ready_for_round'; round: number }
+  | ({ type: 'answer_revealed' } & NetworkReveal)
+  | { type: 'game_ended'; rankings: NetworkPlayer[]; teams: NetworkTeam[] }
+  | { type: 'room_closed' }
   | { type: 'error'; code: string };

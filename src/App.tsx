@@ -6,20 +6,25 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import './App.css';
 import './index.css';
+import './party.css';
 import { useConfig } from './hooks/useConfig';
 import { useTheme } from './hooks/useTheme';
 import { SetupScreen } from './components/SetupScreen';
 import { HomeScreen } from './components/HomeScreen';
+import { StringLights } from './components/PartyScene';
 import { MainScreen } from './components/MainScreen';
 import { MiniPlayer } from './components/MiniPlayer';
 import { Settings } from './components/Settings';
 import { DownloadQueue, DownloadJob } from './components/DownloadQueue';
 import { QuizScreen } from './components/QuizScreen';
+import { PlayersScreen } from './components/PlayersScreen';
+import { ReportsScreen } from './components/ReportsScreen';
 import { CinemaScreen } from './components/CinemaScreen';
 import { AppConfig, TrackInfo, AudioFileInfo } from './types';
 import { invoke } from '@tauri-apps/api/core';
+import { isWeb } from './lib/platform';
 
-type Screen = 'setup' | 'home' | 'main' | 'quiz' | 'cinema';
+type Screen = 'setup' | 'home' | 'main' | 'quiz' | 'cinema' | 'reports' | 'players';
 
 
 let jobCounter = 0;
@@ -29,6 +34,7 @@ function App() {
   const [, toggleTheme] = useTheme();
   const [currentScreen, setCurrentScreen] = useState<Screen>('setup');
   const [quickSearch, setQuickSearch] = useState<string | null>(null);
+  const [surprise, setSurprise] = useState(false);
   const [cinemaAutoStart, setCinemaAutoStart] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [downloadJobs, setDownloadJobs] = useState<DownloadJob[]>([]);
@@ -40,7 +46,7 @@ function App() {
   }, []);
 
   const refreshAudioFiles = useCallback(async () => {
-    if (!config.download_dir) return;
+    if (isWeb || !config.download_dir) return;
     try {
       const files = await invoke<AudioFileInfo[]>('scan_downloaded_files', { dir: config.download_dir });
       setAudioFiles(files);
@@ -123,6 +129,7 @@ function App() {
 
   return (
     <div className="app">
+      <div className="app-lights"><StringLights /></div>
       <div className="app-container">
         {currentScreen === 'setup' && (
           <SetupScreen onSetupComplete={handleSetupComplete} />
@@ -135,10 +142,12 @@ function App() {
               if (isConfigured()) setCurrentScreen('main');
               else setCurrentScreen('setup');
             }}
-            onOpenQuiz={(quickSearch) => { setQuickSearch(quickSearch ?? null); setCurrentScreen('quiz'); }}
+            onOpenQuiz={(quickSearch, surprise) => { setQuickSearch(quickSearch ?? null); setSurprise(surprise ?? false); setCurrentScreen('quiz'); }}
             onOpenCinema={(autoStart) => { setCinemaAutoStart(autoStart ?? false); setCurrentScreen('cinema'); }}
             onSettingsClick={() => setShowSettings(true)}
             onToggleTheme={toggleTheme}
+            onOpenPlayers={() => setCurrentScreen('players')}
+            onOpenReports={() => setCurrentScreen('reports')}
           />
         )}
 
@@ -159,18 +168,22 @@ function App() {
             audioFiles={audioFiles}
             onJukeboxPlay={handleJukeboxPlay}
             quickSearchQuery={quickSearch ?? undefined}
+            surprise={surprise}
           />
         )}
+
+        {currentScreen === 'players' && <PlayersScreen onExit={() => setCurrentScreen('home')} />}
+        {currentScreen === 'reports' && <ReportsScreen onExit={() => setCurrentScreen('home')} />}
 
         {currentScreen === 'cinema' && (
           <CinemaScreen onExit={() => setCurrentScreen('home')} autoStart={cinemaAutoStart} />
         )}
       </div>
 
-      {currentScreen !== 'quiz' && currentScreen !== 'cinema' && (
+      {!isWeb && currentScreen !== 'quiz' && currentScreen !== 'cinema' && (
         <MiniPlayer files={audioFiles} onRequestRefresh={refreshAudioFiles} externalPlay={jukeboxPlay} />
       )}
-      <DownloadQueue jobs={downloadJobs} onJobDone={handleJobDone} />
+      {!isWeb && <DownloadQueue jobs={downloadJobs} onJobDone={handleJobDone} />}
 
       {showSettings && (
         <Settings

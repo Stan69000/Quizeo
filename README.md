@@ -14,6 +14,17 @@ Built with **Tauri v2** (Rust backend + React frontend), using `yt-dlp` and `ffm
 - Configurable download folder
 - Cross-platform: macOS (.dmg) and Windows (.msi / .nsis)
 
+## Web version
+
+A blind test to play with friends: the host opens `/hote` on a computer or TV, players scan a QR code and answer on their phones.
+
+```bash
+npm ci && npm --prefix game-server ci
+npm run web
+```
+
+Then open <http://localhost:3010/hote>. Phones on the same Wi-Fi can join. Reports, corrections and player profiles are kept in `game-server/data` (`DATA_DIR`): back it up on a server. For a server, see `game-server/Dockerfile` and `game-server/docker-compose.snippet.yml`; the environment variables are described at the top of `game-server/server.js`.
+
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/) >= 18

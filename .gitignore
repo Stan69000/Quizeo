@@ -35,3 +35,6 @@ tsconfig.tsbuildinfo
 
 # Claude Code worktrees are local scratch checkouts, never part of the repo.
 .claude/worktrees/
+
+# Reports and corrections of the web version
+game-server/data/

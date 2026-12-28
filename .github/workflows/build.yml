@@ -76,7 +76,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Voyage DL ${{ github.ref_name }}"
+          releaseName: "Quizeo ${{ github.ref_name }}"
           releaseBody: "Download the .msi (Windows) or .dmg (macOS) below."
           releaseDraft: true
           args: ${{ matrix.args }}

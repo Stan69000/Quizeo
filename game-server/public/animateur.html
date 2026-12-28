@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#7a0d4d" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Animateur · Quizeo</title>
+  <link rel="stylesheet" href="/theme.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    body { min-height: 100dvh; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 16px; max-width: 520px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; gap: 12px; font: 600 16px var(--display); color: var(--text2); }
+    .card { padding: 20px; border-radius: var(--radius); background: var(--surface); text-align: center; overflow-wrap: anywhere; }
+    #label { color: var(--text2); }
+    #answer { font: 700 28px/1.2 var(--display); margin: 6px 0; }
+    #song { color: var(--text2); }
+    #buzz { font: 700 26px/1.2 var(--display); }
+    .row { display: flex; gap: 10px; }
+    .row > * { flex: 1; }
+    button { min-height: 52px; padding: 12px 14px; border: 2px solid var(--surface2); border-radius: 999px; background: var(--surface); color: var(--text); font: 600 17px var(--display); cursor: pointer; }
+    #game { display: grid; gap: 16px; }
+    #buzz-box { display: grid; gap: 14px; border: 3px solid var(--yellow); }
+    #right { background: #14773d; border-color: #14773d; min-height: 68px; font-size: 22px; }
+    #wrong { background: #b3202e; border-color: #b3202e; min-height: 68px; font-size: 22px; }
+    #next { width: 100%; }
+    summary { padding: 12px 0; min-height: 44px; font: 600 17px var(--display); cursor: pointer; }
+    li { list-style: none; display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+    li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    li small { display: block; color: var(--text2); font-size: 14px; }
+    li button { flex: none; padding: 8px 12px; min-height: 44px; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <header><span>Animateur</span><span id="round"></span></header>
+  <div class="card" id="status" role="status">Connexion…</div>
+  <div id="game" hidden>
+    <div class="card" id="question">
+      <p id="label"></p>
+      <p id="answer"></p>
+      <p id="song"></p>
+    </div>
+    <div class="card" id="buzz-box" hidden>
+      <p id="buzz" role="status"></p>
+      <div class="row"><button id="wrong" type="button">Faux</button><button id="right" type="button">Juste</button></div>
+    </div>
+    <div class="row" id="controls">
+      <button id="pause" type="button">⏸ Pause</button>
+      <button id="skip" type="button">⏭ Passer</button>
+      <button id="reveal" type="button">Révéler</button>
+    </div>
+    <button id="next" class="party-btn" type="button">Manche suivante</button>
+    <details>
+      <summary>Corriger les scores</summary>
+      <ul id="players"></ul>
+    </details>
+  </div>
+  <script src="/animateur.js"></script>
+</body>
+</html>

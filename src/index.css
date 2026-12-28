@@ -1,4 +1,8 @@
-/* Quizeo - Cosmic Mixtape Design System */
+/* Quizeo design system */
+
+/* Fonts are served by the app: no request to Google, and they work offline on desktop. */
+@font-face { font-family: Fredoka; src: url('../game-server/public/fonts/fredoka.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: Nunito; src: url('../game-server/public/fonts/nunito.woff2') format('woff2'); font-weight: 200 1000; font-display: swap; }
 
 * {
   margin: 0;
@@ -7,36 +11,41 @@
 }
 
 :root {
-  /* Color palette - Cosmic Mixtape */
-  --color-primary: #FF7B54;
-  --color-primary-hover: #FF6339;
-  --color-primary-light: #FFAB76;
-  --color-primary-glow: rgba(255, 123, 84, 0.35);
-  --color-primary-very-light: rgba(255, 123, 84, 0.12);
+  /* Party at night. --app-calm is the ground of a round. */
+  --app-sky: linear-gradient(180deg, #7a0d4d 0%, #b01a50 100%);
+  --app-calm: #3a0f3a;
+  --app-ray: rgba(255, 255, 255, 0.04);
 
-  --color-accent: #00D4FF;
-  --color-accent-glow: rgba(0, 212, 255, 0.25);
+  --color-primary: #ffd23f;
+  --color-primary-hover: #ffdc66;
+  --color-primary-light: #ffe07a;
+  --color-primary-glow: rgba(255, 210, 63, 0.3);
+  --color-primary-very-light: rgba(255, 210, 63, 0.18);
+  --color-on-primary: #2b0a2f;
 
-  --color-bg-dark: #0a0e1a;
-  --color-bg-darker: #060912;
-  --color-bg-secondary: rgba(255, 255, 255, 0.04);
-  --color-bg-tertiary: rgba(255, 255, 255, 0.08);
-  --color-bg-glass: rgba(255, 255, 255, 0.06);
-  --color-bg-glass-hover: rgba(255, 255, 255, 0.1);
+  --color-accent: #35e0d0;
+  --color-accent-glow: rgba(53, 224, 208, 0.25);
 
-  --color-text-primary: #F0EDE8;
-  --color-text-secondary: #B5AFBA;
-  --color-text-tertiary: #6E687A;
+  --color-bg-dark: #7a0d4d;
+  --color-bg-darker: #2b0a2f;
+  --color-bg-secondary: rgba(43, 10, 47, 0.5);
+  --color-bg-tertiary: rgba(43, 10, 47, 0.75);
+  --color-bg-glass: rgba(43, 10, 47, 0.5);
+  --color-bg-glass-hover: rgba(43, 10, 47, 0.75);
 
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-border-light: rgba(255, 255, 255, 0.14);
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #f6d3df;
+  --color-text-tertiary: #e8bccb;
 
-  --color-success: #4ADE80;
-  --color-success-light: rgba(74, 222, 128, 0.1);
-  --color-error: #FB7185;
-  --color-error-light: rgba(251, 113, 133, 0.1);
-  --color-warning: #FBBF24;
-  --color-warning-light: rgba(251, 191, 36, 0.1);
+  --color-border: rgba(255, 255, 255, 0.16);
+  --color-border-light: rgba(255, 255, 255, 0.3);
+
+  --color-success: #7df0a0;
+  --color-success-light: rgba(125, 240, 160, 0.16);
+  --color-error: #ffb0a8;
+  --color-error-light: rgba(255, 176, 168, 0.16);
+  --color-warning: #ffd23f;
+  --color-warning-light: rgba(255, 210, 63, 0.16);
 
   /* Typography */
   --font-display: 'Fredoka', sans-serif;
@@ -74,19 +83,37 @@
 
 /* Light theme overrides */
 :root[data-theme="light"] {
-  --color-bg-dark: #F4F2EE;
-  --color-bg-darker: #E8E5DF;
-  --color-bg-secondary: rgba(0, 0, 0, 0.04);
-  --color-bg-tertiary: rgba(0, 0, 0, 0.07);
-  --color-bg-glass: rgba(0, 0, 0, 0.04);
-  --color-bg-glass-hover: rgba(0, 0, 0, 0.08);
+  --app-sky: linear-gradient(180deg, #ffa3a0 0%, #ffcf8a 100%);
+  --app-calm: #ffe6c9;
+  --app-ray: rgba(255, 255, 255, 0.16);
 
-  --color-text-primary: #1A1623;
-  --color-text-secondary: #5A5464;
-  --color-text-tertiary: #9B95A0;
+  --color-primary: #9b1140;
+  --color-primary-hover: #7f0b33;
+  --color-primary-light: #8a0f38;
+  --color-primary-glow: rgba(155, 17, 64, 0.25);
+  --color-primary-very-light: rgba(155, 17, 64, 0.12);
+  --color-on-primary: #ffffff;
+  --color-accent: #006a63;
 
-  --color-border: rgba(0, 0, 0, 0.10);
-  --color-border-light: rgba(0, 0, 0, 0.16);
+  --color-bg-dark: #ffa3a0;
+  --color-bg-darker: #2b0a2f;
+  --color-bg-secondary: rgba(255, 255, 255, 0.6);
+  --color-bg-tertiary: rgba(255, 255, 255, 0.85);
+  --color-bg-glass: rgba(255, 255, 255, 0.6);
+  --color-bg-glass-hover: rgba(255, 255, 255, 0.85);
+
+  --color-text-primary: #2b0a2f;
+  --color-text-secondary: #5a2a4c;
+  --color-text-tertiary: #6d3f5e;
+
+  --color-border: rgba(43, 10, 47, 0.18);
+  --color-border-light: rgba(43, 10, 47, 0.32);
+
+  --color-success: #0f6b36;
+  --color-success-light: rgba(15, 107, 54, 0.14);
+  --color-error: #a50f25;
+  --color-error-light: rgba(165, 15, 37, 0.12);
+  --color-warning: #7a4a00;
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.12);
@@ -155,7 +182,7 @@ body::after {
 /* Selection */
 ::selection {
   background-color: var(--color-primary);
-  color: white;
+  color: var(--color-on-primary);
 }
 
 /* Links */

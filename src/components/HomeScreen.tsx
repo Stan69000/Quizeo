@@ -1,23 +1,42 @@
 import { useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { AppConfig } from '../types';
+import { Confetti, Crowd, Record, StringLights } from './PartyScene';
+import './HomeScreen.css';
+import { getReports, getWebConfig, isWeb } from '../lib/platform';
 
 interface HomeScreenProps {
   config: AppConfig;
   onOpenDownload: () => void;
-  onOpenQuiz: (quickSearch?: string) => void;
+  /** With `surprise`, the playlist is picked too: the host lands on the settings. */
+  onOpenQuiz: (quickSearch?: string, surprise?: boolean) => void;
   onOpenCinema: (autoStart?: boolean) => void;
   onSettingsClick: () => void;
   onToggleTheme?: () => void;
+  onOpenReports: () => void;
+  onOpenPlayers: () => void;
 }
 
-const CATEGORIES = [
-  { icon: '🎵', label: 'Musique' },
-  { icon: '🎬', label: 'Cinéma' },
-  { icon: '📺', label: 'Séries' },
-  { icon: '🎮', label: 'Gaming' },
-  { icon: '🌍', label: 'Années 80–2000' },
+/** Without a query, the category opens the cinema quiz. Queries match the suggestions of the quiz screen. */
+const CATEGORIES: { label: string; query?: string }[] = isWeb ? [
+  { label: 'Top France', query: 'top france hits' },
+  { label: 'Années 80', query: 'hits années 80' },
+  { label: 'Chanson française', query: 'chanson française classique' },
+  { label: 'Disney', query: 'disney chansons' },
+  { label: 'Musiques de films', query: 'bandes originales films' },
+  { label: 'Dessins animés', query: 'génériques dessins animés' },
+] : [
+  { label: 'Top France', query: 'top france hits' },
+  { label: 'Années 80', query: 'hits années 80' },
+  { label: 'Disney', query: 'disney chansons' },
+  { label: 'Cinéma et séries' },
 ];
+
+/** Sticker with wavy edges, 20 points around a circle. */
+const STICKER = Array.from({ length: 40 }, (_, i) => {
+  const r = i % 2 ? 44 : 50;
+  return `${(50 + r * Math.cos((i * Math.PI) / 20)).toFixed(1)},${(50 + r * Math.sin((i * Math.PI) / 20)).toFixed(1)}`;
+}).join(' ');
 
 const QUICK_MUSIC = [
   'hits années 80', 'top france hits', 'disney chansons',
@@ -25,24 +44,25 @@ const QUICK_MUSIC = [
   'bandes originales films', 'hits 2000 2010', 'hip hop rnb french',
 ];
 
-export function HomeScreen({ onOpenDownload, onOpenQuiz, onOpenCinema, onSettingsClick, onToggleTheme }: HomeScreenProps) {
+export function HomeScreen({ onOpenDownload, onOpenQuiz, onOpenCinema, onSettingsClick, onToggleTheme, onOpenReports, onOpenPlayers }: HomeScreenProps) {
   const [appVersion, setAppVersion] = useState('');
-  const [activeCat, setActiveCat] = useState(0);
+  const [reportCount, setReportCount] = useState(0);
+  const [maxPlayers, setMaxPlayers] = useState(0);
 
   useEffect(() => {
+    if (isWeb) {
+      getWebConfig().then((c) => setMaxPlayers(c.maxPlayers)).catch(() => {});
+      getReports().then((d) => setReportCount(d.reports.length)).catch(() => {});
+      return;
+    }
     getVersion().then(setAppVersion).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    const t = setInterval(() => setActiveCat((c) => (c + 1) % CATEGORIES.length), 2200);
-    return () => clearInterval(t);
-  }, []);
-
   const handleQuickPlay = () => {
-    if (Math.random() < 0.5) {
+    if (isWeb || Math.random() < 0.5) {
       // Random music preset
       const query = QUICK_MUSIC[Math.floor(Math.random() * QUICK_MUSIC.length)];
-      onOpenQuiz(query);
+      onOpenQuiz(query, true);
     } else {
       // Cinema, auto-start
       onOpenCinema(true);
@@ -50,19 +70,29 @@ export function HomeScreen({ onOpenDownload, onOpenQuiz, onOpenCinema, onSetting
   };
 
   return (
-    <div className="qz-home">
+    <div className="qz-home"><div className="qz-poster">
+      <StringLights />
+      <Confetti />
+      <Crowd />
+
       {/* Topbar */}
       <div className="qz-topbar">
         <span className="qz-version">{appVersion ? `v${appVersion}` : ''}</span>
         <div className="qz-topbar-actions">
           {/* Downloader moved here as a discreet icon */}
-          <button className="qz-icon-btn" onClick={onOpenDownload} title="Télécharger de la musique">
+          {!isWeb && <button className="qz-icon-btn" onClick={onOpenDownload} title="Télécharger de la musique">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-          </button>
+          </button>}
+          {isWeb && <button className="qz-reports-btn" onClick={onOpenPlayers}>Joueurs</button>}
+          {isWeb && (
+            <button className="qz-reports-btn" onClick={onOpenReports}>
+              Signalements{reportCount > 0 && <strong>{reportCount}</strong>}
+            </button>
+          )}
           {onToggleTheme && (
             <button className="qz-icon-btn" onClick={onToggleTheme} title="Thème">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -74,59 +104,54 @@ export function HomeScreen({ onOpenDownload, onOpenQuiz, onOpenCinema, onSetting
               </svg>
             </button>
           )}
-          <button className="qz-icon-btn" onClick={onSettingsClick} title="Paramètres">
+          {!isWeb && <button className="qz-icon-btn" onClick={onSettingsClick} title="Paramètres">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
-          </button>
+          </button>}
         </div>
       </div>
 
-      {/* Hero */}
-      <div className="qz-hero">
-        <div className="qz-logo-wrap">
-          <div className="qz-logo-ring" />
-          <span className="qz-logo-emoji">🎵</span>
+      <div className="qz-stage">
+        <div className="qz-hero">
+          <h1 className="qz-title" aria-label="Quizeo">
+            {[...'Quizeo'].map((letter, i) => (
+              <span key={i} aria-hidden="true" style={{ rotate: `${[-7, 4, -4, 6, -5, 7][i]}deg`, animationDelay: `${i * 0.07}s` }}>{letter}</span>
+            ))}
+          </h1>
+          <p className="qz-tagline">Le blind test qui rassemble tout le monde</p>
+
+          <div className="qz-actions">
+            <button className="qz-play" onClick={handleQuickPlay}>
+              Partie surprise
+              <small>{isWeb ? 'On choisit la musique pour toi' : 'Musique ou cinéma, au hasard'}</small>
+            </button>
+            <button className="qz-mode" onClick={() => onOpenQuiz()}>
+              {isWeb ? 'Choisir ma playlist' : 'Blind test musical'}
+              <small>Par recherche ou lien Deezer</small>
+            </button>
+            {!isWeb && <button className="qz-mode" onClick={() => onOpenCinema()}>Cinéma et séries<small>Reconnais la bande-son</small></button>}
+          </div>
+
+          <p className="qz-cats-label" id="qz-cats-label">Ou pars d'un thème</p>
+          <div className="qz-cats" role="group" aria-labelledby="qz-cats-label">
+            {CATEGORIES.map(({ label, query }) => (
+              <button key={label} className="qz-cat" onClick={() => (query ? onOpenQuiz(query, true) : onOpenCinema())}>{label}</button>
+            ))}
+          </div>
         </div>
 
-        <h1 className="qz-title">Quizeo</h1>
-        <p className="qz-tagline">Le blind test qui rassemble tout le monde</p>
-
-        <div className="qz-cats">
-          {CATEGORIES.map((c, i) => (
-            <span key={c.label} className={`qz-cat${i === activeCat ? ' qz-cat--active' : ''}`}>
-              {c.icon} {c.label}
-            </span>
-          ))}
+        <div className="party-disc">
+          <Record />
+          {maxPlayers > 0 && (
+            <p className="qz-capacity">
+              <svg viewBox="0 0 100 100" aria-hidden="true"><polygon points={STICKER} fill="#1fd1c1" /></svg>
+              <span>Jusqu'à <strong>{maxPlayers}</strong> joueurs</span>
+            </p>
+          )}
         </div>
       </div>
-
-      {/* Actions */}
-      <div className="qz-actions">
-        {/* Quick play — primary CTA */}
-        <button className="qz-quickplay-btn" onClick={handleQuickPlay}>
-          <span className="qz-quickplay-dice">🎲</span>
-          <span className="qz-quickplay-label">
-            <span className="qz-quickplay-main">Jouer maintenant</span>
-            <span className="qz-quickplay-sub">Musique ou Cinéma · sélection surprise</span>
-          </span>
-        </button>
-
-        {/* Mode selection — secondary */}
-        <div className="qz-modes">
-          <button className="qz-mode-btn" onClick={() => onOpenQuiz()}>
-            🎵 Blind test musical
-          </button>
-          <button className="qz-mode-btn qz-mode-btn--cinema" onClick={() => onOpenCinema()}>
-            🎬 Cinéma & Séries
-          </button>
-        </div>
-      </div>
-
-      <div className="qz-orb qz-orb--1" />
-      <div className="qz-orb qz-orb--2" />
-      <div className="qz-orb qz-orb--3" />
-    </div>
+    </div></div>
   );
 }

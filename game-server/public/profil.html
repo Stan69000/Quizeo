@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#7a0d4d" />
+  <title>Ma progression · Quizeo</title>
+  <link rel="stylesheet" href="/theme.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh; padding: 32px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+      text-align: center;
+    }
+    #headline { font: 700 44px/1.1 var(--display); overflow-wrap: anywhere; }
+    #detail { font-size: 17px; color: var(--text2); }
+    ul { list-style: none; width: 100%; max-width: 380px; display: grid; gap: 8px; }
+    li { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--surface); text-align: left; }
+    li span { overflow-wrap: anywhere; }
+    button { width: 100%; max-width: 380px; padding: 16px; font-size: 19px; cursor: pointer; }
+    a { padding: 12px; color: var(--text2); }
+    body { justify-content: flex-start; }
+    h2 { width: 100%; max-width: 380px; margin-top: 12px; font-size: 17px; text-align: left; }
+    #content { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 380px; }
+    .numbers div { padding: 14px; border-radius: 14px; background: var(--surface); color: var(--text2); font-size: 14px; }
+    .numbers strong { display: block; color: var(--text); font-size: 26px; }
+    .chart { display: flex; align-items: flex-end; gap: 3px; width: 100%; max-width: 380px; height: 110px; padding: 10px; border-radius: 14px; background: var(--surface); }
+    .chart i { flex: 0 1 28px; min-height: 3px; border-radius: 3px 3px 0 0; background: var(--yellow); }
+    .quiet { border: 0; border-radius: 999px; background: var(--surface); color: #fff; font: 600 15px var(--font); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1 class="party-title">Quizeo</h1>
+  <p id="headline"></p>
+  <p id="detail"></p>
+  <div id="content" hidden>
+    <div class="numbers" id="numbers"></div>
+    <h2>Réussite, partie après partie</h2>
+    <div class="chart" id="chart" role="img"></div>
+    <h2>Thèmes les plus joués</h2>
+    <ul id="themes"></ul>
+    <h2>Par question</h2>
+    <ul id="kinds"></ul>
+    <button id="move" class="quiet" type="button">Retrouver mon profil sur un autre appareil</button>
+    <button id="delete" class="quiet" type="button">Effacer ma progression</button>
+  </div>
+  <a href="/">Rejoindre une partie</a>
+  <script src="/share.js"></script>
+  <script src="/profile-key.js"></script>
+  <script src="/profil.js"></script>
+</body>
+</html>
