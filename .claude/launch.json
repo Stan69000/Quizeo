@@ -5,7 +5,7 @@
       "name": "quiz-vite",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 1421
+      "port": 1420
     }
   ]
 }

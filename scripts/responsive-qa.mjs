@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 
-const baseUrl = 'http://127.0.0.1:1422';
+const baseUrl = 'http://127.0.0.1:1420';
 const viewports = [
   { name: '375x812', width: 375, height: 812 },
   { name: '768x1024', width: 768, height: 1024 },
@@ -23,7 +23,7 @@ for (const vp of viewports) {
 
   await page.screenshot({ path: `${outDir}/home-${vp.name}.png`, fullPage: true });
 
-  const quickPlay = page.getByRole('button', { name: /Jouer maintenant/i });
+  const quickPlay = page.getByRole('button', { name: /Partie surprise/i });
   if (await quickPlay.count()) {
     await quickPlay.first().click();
     await page.waitForTimeout(2200);

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#7a0d4d" />
+  <title>Score · Quizeo</title>
+  <link rel="stylesheet" href="/theme.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh; padding: 32px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+      text-align: center;
+    }
+    #headline { font: 700 44px/1.1 var(--display); overflow-wrap: anywhere; }
+    #detail { font-size: 17px; color: var(--text2); }
+    ul { list-style: none; width: 100%; max-width: 380px; display: grid; gap: 8px; }
+    li { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--surface); text-align: left; }
+    li span { overflow-wrap: anywhere; }
+    button { width: 100%; max-width: 380px; padding: 16px; font-size: 19px; cursor: pointer; }
+    a { padding: 12px; color: var(--text2); }
+  </style>
+</head>
+<body>
+  <h1 class="party-title">Quizeo</h1>
+  <p id="headline"></p>
+  <p id="detail"></p>
+  <ul id="players"></ul>
+  <button id="share" class="party-btn" type="button">Partager</button>
+  <a href="/">Rejoindre une partie</a>
+  <script src="/share.js"></script>
+  <script src="/score.js"></script>
+</body>
+</html>

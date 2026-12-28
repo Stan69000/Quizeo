@@ -12,6 +12,11 @@ export default defineConfig(async () => ({
     headers: {
       "Cache-Control": "no-store",
     },
+    // Web mode in dev: run game-server next to Vite.
+    proxy: {
+      "/api": "http://127.0.0.1:3010",
+      "/ws": { target: "ws://127.0.0.1:3010", ws: true },
+    },
     watch: {
       usePolling: true,
     },

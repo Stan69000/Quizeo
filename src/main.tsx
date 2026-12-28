@@ -5,6 +5,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { WebGate } from './components/WebGate';
+import { isWeb } from './lib/platform';
 
 // Get or create root element
 const rootElement = document.getElementById('root');
@@ -15,6 +17,6 @@ if (!rootElement) {
 // Render app
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <App />
+    {isWeb ? <WebGate><App /></WebGate> : <App />}
   </React.StrictMode>,
 );

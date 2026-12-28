@@ -6,63 +6,42 @@
  * duration and pre-round countdown.
  */
 
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { QuizTrack, QuizSettings, QuizMode, QuizTarget, QuizDifficulty, PlaylistSearchResult, AudioFileInfo } from '../types';
+import { playBuzzSound } from '../lib/sound';
+import { useEffect, useMemo, useRef, useState, useCallback, CSSProperties } from 'react';
+import { FilmMatch, QuizTrack, QuizSettings, QuizMode, QuizTarget, QuizDifficulty, PlaylistSearchResult, AudioFileInfo } from '../types';
 import { Alert } from './Alert';
 import { saveScore } from '../hooks/useScores';
 import { NetworkQuizScreen } from './network/NetworkQuizScreen';
+import { QrCode } from './QrCode';
+import { ReportButton } from './ReportButton';
+import { call, isWeb, openExternal, setFullscreen, usePublicUrl } from '../lib/platform';
+import { DIFFICULTY_PRESETS, answerFor, buildQcmOptions, defaultDuration, countFilms, hasDecades, MIN_FILMS, pickStartOffset, pickTarget, playableIndices, QUESTION_LABEL, saga, shuffle, yearToDecade } from '../lib/quiz';
 
 // ---------------------------------------------------------------------------
 // Web Audio buzz sounds — no external files needed
 // ---------------------------------------------------------------------------
-// Single shared AudioContext — avoids WebKit's ~6-instance hard limit which
-// causes the audio element to stop working after many buzz sounds.
-let _sharedAudioCtx: AudioContext | null = null;
-function getAudioCtx(): AudioContext {
-  if (!_sharedAudioCtx || _sharedAudioCtx.state === 'closed') {
-    _sharedAudioCtx = new AudioContext();
-  }
-  if (_sharedAudioCtx.state === 'suspended') {
-    _sharedAudioCtx.resume();
-  }
-  return _sharedAudioCtx;
-}
-
-function playBuzzSound(playerIndex: number) {
-  try {
-    const ctx = getAudioCtx();
-    const configs: Array<{ freq: number; times: number[]; dur: number }> = [
-      { freq: 880, times: [0],              dur: 0.18 }, // high single
-      { freq: 330, times: [0],              dur: 0.25 }, // low single
-      { freq: 660, times: [0, 0.12],        dur: 0.10 }, // double
-      { freq: 550, times: [0, 0.10, 0.20],  dur: 0.08 }, // triple
-    ];
-    const { freq, times, dur } = configs[playerIndex % configs.length];
-    times.forEach((t) => {
-      const osc  = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.frequency.value = freq;
-      osc.type = 'sine';
-      gain.gain.setValueAtTime(0.28, ctx.currentTime + t);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + dur);
-      osc.start(ctx.currentTime + t);
-      osc.stop(ctx.currentTime + t + dur + 0.01);
-    });
-  } catch {
-    // AudioContext unavailable — silent failure
-  }
-}
-
 interface QuizScreenProps {
   onExit: () => void;
   audioFiles?: AudioFileInfo[];
   onJukeboxPlay?: (path: string) => void;
   quickSearchQuery?: string; // Pre-fills search and auto-triggers — for Quick Play
+  surprise?: boolean; // Also picks one of the playlists found
 }
+
+const SUGGESTIONS = [
+  { emoji: '🔥', label: 'Top France',        query: 'top france hits' },
+  { emoji: '🎸', label: 'Années 80',         query: 'hits années 80' },
+  { emoji: '💃', label: 'Années 90',         query: 'hits années 90' },
+  { emoji: '🎤', label: 'Années 2000',       query: 'hits 2000 2010' },
+  { emoji: '🎭', label: 'Chanson française',  query: 'chanson française classique' },
+  { emoji: '🏰', label: 'Disney',            query: 'disney chansons' },
+  { emoji: '🎬', label: 'Musiques de films', query: 'bandes originales films' },
+  { emoji: '📺', label: 'Séries TV',          query: 'génériques séries tv' },
+  { emoji: '🦸', label: 'Dessins animés',     query: 'génériques dessins animés' },
+  { emoji: '🍥', label: 'Animés japonais',    query: 'anime openings' },
+  { emoji: '🌍', label: 'Pop International', query: 'pop international hits' },
+  { emoji: '🎧', label: 'Hip-Hop / R&B',    query: 'hip hop rnb french' },
+];
 
 const JUKEBOX_AUTOADVANCE = 6; // seconds before auto-next in jukebox mode
 
@@ -85,6 +64,7 @@ interface QuizHistoryEntry {
   url: string;
   label: string;
   trackCount: number;
+  theme?: string;
   addedAt: number;
   rating?: number;
   bestScore?: number;
@@ -170,7 +150,7 @@ function formatRelativeDate(ts: number): string {
   return new Date(ts).toLocaleDateString('fr-FR');
 }
 
-type Phase = 'setup' | 'config' | 'rules' | 'countdown' | 'playing' | 'result';
+type Phase = 'setup' | 'config' | 'countdown' | 'playing' | 'result';
 
 interface RoundResult {
   trackIndex: number;
@@ -181,25 +161,6 @@ interface RoundResult {
 
 const POINTS_MAX = 100;
 const POINTS_MIN = 10;
-const DECADES = ['Années 60', 'Années 70', 'Années 80', 'Années 90', 'Années 2000', 'Années 2010', 'Années 2020'];
-
-function yearToDecade(year: string | null | undefined): string | null {
-  if (!year) return null;
-  const y = parseInt(year, 10);
-  if (isNaN(y)) return null;
-  const d = Math.floor(y / 10) * 10;
-  if (d < 1960 || d > 2029) return null;
-  if (d >= 2000) return `Années ${d}`;
-  return `Années ${d - 1900}`;
-}
-
-function buildDecadeOptions(tracks: QuizTrack[], correctIdx: number): string[] {
-  const correct = yearToDecade(tracks[correctIdx].year);
-  if (!correct) return [];
-  const others = shuffle(DECADES.filter((d) => d !== correct)).slice(0, 3);
-  return shuffle([correct, ...others]);
-}
-
 /** Combo multiplier: 1x, 1.5x, 2x, 3x */
 function comboMultiplier(combo: number): number {
   if (combo >= 6) return 3;
@@ -222,32 +183,9 @@ const KAHOOT_COLORS = [
   { key: 'green',  shape: '■', bg: '#26890C' },
 ] as const;
 
-const DIFFICULTY_PRESETS: Record<QuizDifficulty, { duration: number; label: string }> = {
-  easy: { duration: 15, label: 'Facile' },
-  medium: { duration: 10, label: 'Moyen' },
-  hard: { duration: 5, label: 'Difficile' },
-  expert: { duration: 2, label: 'Expert' },
-};
-
-const PREVIEW_LEN = 30;
 const CELEBRATION_MS = 1400;
 
 // Deezer's preview is 30s. Where in it should the extract start?
-function pickStartOffset(difficulty: QuizDifficulty, duration: number): number {
-  switch (difficulty) {
-    case 'easy':
-      return 0;
-    case 'medium':
-      return Math.min(5, Math.max(0, PREVIEW_LEN - duration));
-    case 'hard':
-      return Math.random() * Math.max(0, PREVIEW_LEN - duration);
-    case 'expert': {
-      const half = PREVIEW_LEN / 2;
-      return Math.random() * Math.max(0, half - duration);
-    }
-  }
-}
-
 function normalizeAnswer(s: string): string {
   return s
     .toLowerCase()
@@ -288,44 +226,25 @@ function isAnswerClose(input: string, expected: string): boolean {
   return levenshtein(a, b) <= tolerance;
 }
 
-function shuffle<T>(arr: T[]): T[] {
-  const out = [...arr];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-function answerFor(t: QuizTrack, target: QuizTarget): string {
-  if (target === 'title') return t.title;
-  if (target === 'artist') return t.artist;
-  if (target === 'decade') return yearToDecade(t.year) ?? 'Inconnue';
-  return `${t.title} — ${t.artist}`;
-}
-
-function buildQcmOptions(tracks: QuizTrack[], correctIdx: number, target: QuizTarget): string[] {
-  if (target === 'decade') {
-    const opts = buildDecadeOptions(tracks, correctIdx);
-    return opts.length >= 2 ? opts : [];
-  }
-  const correct = tracks[correctIdx];
-  const correctAns = answerFor(correct, target);
-  const pool = tracks
-    .map((t, i) => ({ t, i }))
-    .filter(({ i, t }) => i !== correctIdx && answerFor(t, target) !== correctAns);
-  const distractors = shuffle(pool).slice(0, 3).map(({ t }) => answerFor(t, target));
-  return Array.from(new Set(shuffle([correctAns, ...distractors])));
-}
-
-export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearchQuery }: QuizScreenProps) {
+export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearchQuery, surprise = false }: QuizScreenProps) {
   const [phase, setPhase] = useState<Phase>('setup');
   const [error, setError] = useState<string | null>(null);
 
   // Setup
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
-  const [tracks, setTracks] = useState<QuizTrack[]>([]);
+  const [loadedTracks, setTracks] = useState<QuizTrack[]>([]);
+  const [films, setFilms] = useState<Record<string, FilmMatch>>({});
+  const [roundTargets, setRoundTargets] = useState<QuizTarget[]>([]);
+  const [filmSearch, setFilmSearch] = useState<'idle' | 'loading' | 'failed'>('idle');
+  /** What the playlist is about, for the players' statistics. */
+  const [theme, setTheme] = useState('');
+  const latestUrlRef = useRef('');
+  const tracks = useMemo(
+    () => loadedTracks.map((t) => (t.id && films[t.id] ? { ...t, film: films[t.id] } : t)),
+    [loadedTracks, films],
+  );
+  const filmCount = useMemo(() => countFilms(tracks), [tracks]);
   const [history, setHistory] = useState<QuizHistoryEntry[]>(() => loadHistory());
 
   // Track selection
@@ -335,8 +254,8 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
 
   // When a playlist loads, default to all tracks selected
   useEffect(() => {
-    setSelectedTrackIndices(new Set(tracks.map((_, i) => i)));
-  }, [tracks]);
+    setSelectedTrackIndices(new Set(loadedTracks.map((_, i) => i)));
+  }, [loadedTracks]);
 
   const toggleTrackIndex = (i: number) =>
     setSelectedTrackIndices((prev) => {
@@ -375,10 +294,11 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
   const [searchQuery, setSearchQuery] = useState(quickSearchQuery ?? '');
   const [searchResults, setSearchResults] = useState<PlaylistSearchResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [picking, setPicking] = useState(surprise);
 
   // Config
   const [settings, setSettings] = useState<QuizSettings>({
-    mode: 'qcm',
+    mode: isWeb ? 'network' : 'qcm',
     target: 'title',
     difficulty: 'medium',
     players: ['Joueur 1', 'Joueur 2'],
@@ -386,19 +306,8 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     countdown: 3,
     jukebox: false,
     keyBindings: ['q', 'p'],
-    serverUrl: 'wss://quiz.stan-bouchet.fr',
+    serverUrl: isWeb ? `${window.location.origin}/ws` : 'wss://quiz.stan-bouchet.fr',
   });
-
-  // Delegate entirely to NetworkQuizScreen when network mode is active
-  if (settings.mode === 'network' && phase === 'playing') {
-    return (
-      <NetworkQuizScreen
-        tracks={tracks}
-        settings={settings}
-        onExit={() => setPhase('config')}
-      />
-    );
-  }
 
   // Playing
   const [order, setOrder] = useState<number[]>([]);
@@ -415,11 +324,19 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const toggleFullscreen = useCallback(async () => {
-    const win = getCurrentWindow();
-    const next = !isFullscreen;
-    await win.setFullscreen(next);
-    setIsFullscreen(next);
+    try {
+      await setFullscreen(!isFullscreen);
+      setIsFullscreen(!isFullscreen);
+    } catch { /* refused by the browser (iPhone) */ }
   }, [isFullscreen]);
+
+  // On the web, Escape leaves fullscreen without going through our button.
+  useEffect(() => {
+    if (!isWeb) return;
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
 
   // Visual countdown timer
   const [countdownLeft, setCountdownLeft] = useState(0);
@@ -461,27 +378,44 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
   const nextRoundRef = useRef<() => void>(() => {});
 
   const currentTrack = order.length > 0 ? tracks[order[currentRound]] : null;
+  const target = roundTargets[currentRound] ?? settings.target;
   const effectiveDuration =
     settings.customDuration > 0
       ? settings.customDuration
-      : DIFFICULTY_PRESETS[settings.difficulty].duration;
+      : defaultDuration(settings.mode, settings.difficulty);
 
-  const handleFetch = async (urlToFetch?: string) => {
+  /** Takes a few seconds, so the settings show up without waiting for it. */
+  const loadFilms = (playlistUrl: string) => {
+    if (!isWeb) return;
+    latestUrlRef.current = playlistUrl;
+    setFilmSearch('loading');
+    const ifCurrent = (run: () => void) => { if (latestUrlRef.current === playlistUrl) run(); };
+    call<Record<string, FilmMatch>>('fetch_track_films', { url: playlistUrl })
+      .then((found) => ifCurrent(() => { setFilms(found); setFilmSearch('idle'); }))
+      .catch(() => ifCurrent(() => setFilmSearch('failed')));
+  };
+
+  const handleFetch = async (urlToFetch?: string, playlistTheme = '') => {
     const finalUrl = (urlToFetch ?? url).trim();
     if (!finalUrl) return;
     setError(null);
     setLoading(true);
     try {
-      const fetched: QuizTrack[] = await invoke('fetch_deezer_playlist_for_quiz', { url: finalUrl });
+      const fetched: QuizTrack[] = await call('fetch_deezer_playlist_for_quiz', { url: finalUrl });
       if (fetched.length < 4) {
         throw new Error('Il faut au moins 4 morceaux pour faire un quizz.');
       }
       setTracks(fetched);
+      setFilms({});
+      setTheme(playlistTheme);
+      setSettings((s) => (s.target === 'film' ? { ...s, target: 'title' } : s));
+      loadFilms(finalUrl);
       // Save to history (dedup on URL, bump to top)
       const entry: QuizHistoryEntry = {
         url: finalUrl,
         label: buildHistoryLabel(fetched),
         trackCount: fetched.length,
+        theme: playlistTheme,
         addedAt: Date.now(),
       };
       setHistory((prev) => {
@@ -495,6 +429,12 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     } finally {
       setLoading(false);
     }
+  };
+
+  const openPlaylist = (p: PlaylistSearchResult) => {
+    const playlistUrl = `https://www.deezer.com/playlist/${p.id}`;
+    setUrl(playlistUrl);
+    return handleFetch(playlistUrl, SUGGESTIONS.find((x) => x.query === searchQuery)?.label ?? p.title);
   };
 
   const removeHistoryEntry = (urlToRemove: string) => {
@@ -559,13 +499,16 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     return history.find((e) => e.url === url)?.rating ?? 0;
   }, [history, url]);
 
+  const playableCount = useMemo(() => playableIndices(tracks, settings.target).length, [tracks, settings.target]);
+  const manualPick = Array.from(selectedTrackIndices).filter((i) => settings.target !== 'film' || tracks[i]?.film);
+
   const startQuiz = () => {
     let pool: number[];
     if (trackPick === 'manual') {
-      pool = Array.from(selectedTrackIndices);
+      pool = manualPick;
     } else {
-      const all = shuffle(tracks.map((_, i) => i));
-      pool = trackCount === 0 ? all : all.slice(0, Math.min(trackCount, tracks.length));
+      const all = playableIndices(tracks, settings.target);
+      pool = trackCount === 0 ? all : all.slice(0, trackCount);
     }
     const ord = shuffle(pool);
     prevScoresRef.current = new Map(settings.players.map((p) => [p, 0]));
@@ -592,7 +535,9 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     setRevealDuration(0);
     chronoStartRef.current = settings.mode === 'chrono' ? Date.now() : null;
     roundEndedRef.current = false;
-    setQcmOptions(buildQcmOptions(tracks, ord[0], settings.target));
+    const targets = ord.map((i) => pickTarget(tracks[i], settings.target, filmCount >= MIN_FILMS));
+    setRoundTargets(targets);
+    setQcmOptions(buildQcmOptions(tracks, ord[0], targets[0]));
     // Network mode skips local countdown — the server handles it
     if (settings.mode !== 'network' && settings.countdown > 0) {
       setCountdownLeft(settings.countdown);
@@ -780,32 +725,26 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     if (e.key === 'Enter' && revealed) { e.preventDefault(); nextRound(); return; }
     if (e.key === 'Escape' && !revealed) { e.preventDefault(); recordResultRef.current(false); return; }
 
-    // Player buzz keys (multi / elimination) — skip if focus is on a text input
+    // Everything below would steal characters from the answer field.
     const tag = (e.target as HTMLElement).tagName;
-    const isTyping = tag === 'INPUT' || tag === 'TEXTAREA';
-    if (!revealed && !activePlayer && !isTyping &&
-        (settings.mode === 'multi' || settings.mode === 'elimination')) {
-      const playerIdx = settings.keyBindings.findIndex(
-        (k) => k && k.toLowerCase() === e.key.toLowerCase()
-      );
-      if (playerIdx !== -1 && settings.players[playerIdx]) {
-        const player = settings.players[playerIdx];
-        const activePlayers = settings.players.filter((p) => !eliminatedPlayers.includes(p));
-        if (activePlayers.includes(player)) {
-          e.preventDefault();
-          handleBuzz(player);
-          return;
-        }
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if (settings.mode === 'multi' || settings.mode === 'elimination') {
+      if (revealed || activePlayer) return;
+      const pressed = e.key === ' ' ? 'space' : e.key.toLowerCase();
+      let playerIdx = settings.keyBindings.findIndex((k) => k && k.toLowerCase() === pressed);
+      if (playerIdx === -1 && pressed === 'space') playerIdx = 0;
+      const player = settings.players[playerIdx];
+      if (player && !eliminatedPlayers.includes(player)) {
+        e.preventDefault();
+        handleBuzz(player);
       }
+      return;
     }
 
     if (e.key === ' ') {
       e.preventDefault();
-      if (settings.mode === 'multi' && !activePlayer && !revealed) {
-        handleBuzz(settings.players[0]);
-      } else if (!revealed) {
-        replay();
-      }
+      if (!revealed) replay();
       return;
     }
     if (!revealed && (settings.mode === 'qcm' || settings.mode === 'chrono')) {
@@ -859,7 +798,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     setCelebration(null);
     roundEndedRef.current = false;
     if (settings.mode === 'chrono') chronoStartRef.current = Date.now();
-    setQcmOptions(buildQcmOptions(tracks, order[nextIdx], settings.target));
+    setQcmOptions(buildQcmOptions(tracks, order[nextIdx], roundTargets[nextIdx]));
     if (settings.countdown > 0) {
       setCountdownLeft(settings.countdown);
       setPhase('countdown');
@@ -869,17 +808,19 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
   const handleQcmPick = (opt: string) => {
     if (revealed || !currentTrack) return;
     setPickedOption(opt);
-    const correct = opt === answerFor(currentTrack, settings.target);
+    const correct = opt === answerFor(currentTrack, target);
     recordResult(correct);
   };
 
   const handleFreeSubmit = () => {
     if (revealed || !currentTrack) return;
-    const target = settings.target;
     let correct = false;
     if (target === 'title') correct = isAnswerClose(freeInput, currentTrack.title);
     else if (target === 'artist') correct = isAnswerClose(freeInput, currentTrack.artist);
-    else if (target === 'decade') {
+    else if (target === 'film') {
+      const { film, original } = currentTrack.film ?? { film: '', original: '' };
+      correct = [film, original, saga(film), saga(original)].some((name) => isAnswerClose(freeInput, name));
+    } else if (target === 'decade') {
       const decade = yearToDecade(currentTrack.year);
       correct = decade ? isAnswerClose(freeInput, decade) : false;
     } else
@@ -905,10 +846,10 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
   const score = useMemo(() => results.reduce((s, r) => s + r.points, 0), [results]);
   const correctCount = useMemo(() => results.filter((r) => r.correct).length, [results]);
   // Maximum points achievable across the whole quiz (for percentage / records).
-  const maxScore = order.length * POINTS_MAX;
+  const maxScore = order.reduce((sum, _, i) => sum + Math.round(POINTS_MAX * comboMultiplier(i)), 0);
 
   const playerScores = useMemo(() => {
-    if (settings.mode !== 'multi') return [];
+    if (settings.mode !== 'multi' && settings.mode !== 'elimination') return [];
     const map = new Map<string, number>();
     settings.players.forEach((p) => map.set(p, 0));
     results.forEach((r) => {
@@ -938,21 +879,37 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     if (setupTab !== 'search') return;
     const q = searchQuery.trim();
     if (!q) { setSearchResults([]); return; }
+    let stale = false;
     setSearchLoading(true);
     const timer = setTimeout(() => {
-      invoke<PlaylistSearchResult[]>('search_deezer_playlists', { query: q })
-        .then(setSearchResults)
-        .catch(() => setSearchResults([]))
-        .finally(() => setSearchLoading(false));
-    }, 400);
-    return () => clearTimeout(timer);
+      call<PlaylistSearchResult[]>('search_deezer_playlists', { query: q })
+        .then((found) => {
+          if (stale) return;
+          setSearchResults(found);
+          setError(null);
+          if (!picking) return;
+          if (found.length === 0) { setPicking(false); return; }
+          const long = found.filter((p) => (p.playable ?? p.nb_tracks) >= 20);
+          openPlaylist(long[Math.floor(Math.random() * long.length)] ?? found[0]).finally(() => setPicking(false));
+        })
+        .catch((e) => {
+          if (stale) return;
+          setSearchResults([]);
+          setPicking(false);
+          setError(typeof e === 'string' ? e : (e as Error).message);
+        })
+        .finally(() => { if (!stale) setSearchLoading(false); });
+    }, picking ? 0 : 500);
+    return () => { stale = true; clearTimeout(timer); };
+    // `picking` only matters for the first search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, setupTab]);
 
   // Cultural enrichment after reveal — fetched via Rust backend (bypasses WKWebView network sandbox)
   useEffect(() => {
     if (!revealed || !currentTrack) return;
     let cancelled = false;
-    invoke<{
+    call<{
       wiki_snippet: string | null;
       wiki_subject: string | null;
       mb_label: string | null;
@@ -1001,35 +958,42 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
 
   // ---------- Renders ----------
 
+  if (settings.mode === 'network' && phase === 'playing') {
+    return (
+      <NetworkQuizScreen
+        tracks={tracks}
+        order={order}
+        theme={theme}
+        settings={settings}
+        durationSeconds={effectiveDuration}
+        onExit={() => setPhase('config')}
+      />
+    );
+  }
+
+  if (phase === 'setup' && picking) {
+    return (
+      <div className="screen quiz-screen net-loading">
+        <div className="net-spinner" />
+        <p className="net-loading-text" role="status">On prépare la musique…</p>
+      </div>
+    );
+  }
+
   if (phase === 'setup') {
     return (
       <div className="screen quiz-screen">
         <div className="quiz-header">
           <button className="btn-ghost" onClick={onExit}>← Retour</button>
-          <h1 className="quiz-title">Mode Quizz</h1>
+          <h1 className="quiz-title">Choisis la musique</h1>
           <div style={{ width: 80 }} />
         </div>
         <div className="quiz-body quiz-setup-body">
-          <div className="quiz-hero">
-            <div className="quiz-hero-icon">🎵</div>
-            <h2>Prêt(e) pour le blind test ?</h2>
-          </div>
-
           {/* Curated quick-start playlists */}
           <div className="quiz-suggested">
-            <p className="quiz-suggested-label">Playlists populaires</p>
+            <p className="quiz-suggested-label">Par thème</p>
             <div className="quiz-suggested-grid">
-              {[
-                { emoji: '🔥', label: 'Top France',        query: 'top france hits' },
-                { emoji: '🎸', label: 'Années 80',         query: 'hits années 80' },
-                { emoji: '💃', label: 'Années 90',         query: 'hits années 90' },
-                { emoji: '🎤', label: 'Années 2000',       query: 'hits 2000 2010' },
-                { emoji: '🎭', label: 'Chanson française',  query: 'chanson française classique' },
-                { emoji: '🏰', label: 'Disney',            query: 'disney chansons' },
-                { emoji: '🎬', label: 'Musiques de films', query: 'bandes originales films' },
-                { emoji: '🌍', label: 'Pop International', query: 'pop international hits' },
-                { emoji: '🎧', label: 'Hip-Hop / R&B',    query: 'hip hop rnb french' },
-              ].map(({ emoji, label, query }) => (
+              {SUGGESTIONS.map(({ emoji, label, query }) => (
                 <button
                   key={query}
                   className={`quiz-suggested-tile${searchQuery === query ? ' quiz-suggested-tile--active' : ''}`}
@@ -1101,12 +1065,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                     <button
                       key={p.id}
                       className="quiz-search-result"
-                      onClick={() => {
-                        const playlistUrl = `https://www.deezer.com/playlist/${p.id}`;
-                        setUrl(playlistUrl);
-                        setSetupTab('url');
-                        handleFetch(playlistUrl);
-                      }}
+                      onClick={() => openPlaylist(p)}
                       disabled={loading}
                     >
                       {p.picture_medium ? (
@@ -1117,7 +1076,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                       <div className="quiz-search-info">
                         <span className="quiz-search-title">{p.title}</span>
                         <span className="quiz-search-meta">
-                          {p.nb_tracks} titres{p.creator ? ` · ${p.creator}` : ''}
+                          {p.playable ?? p.nb_tracks} titres{p.creator ? ` · ${p.creator}` : ''}
                         </span>
                       </div>
                       <svg className="quiz-search-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1148,7 +1107,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                       className="quiz-history-main"
                       onClick={() => {
                         setUrl(h.url);
-                        handleFetch(h.url);
+                        handleFetch(h.url, h.theme);
                       }}
                       disabled={loading}
                       title={h.url}
@@ -1199,50 +1158,105 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
 
   if (phase === 'config') {
     const needsPlayers = settings.mode === 'multi' || settings.mode === 'elimination';
+    const filmHint = filmSearch === 'loading' ? 'Recherche en cours…'
+      : filmSearch === 'failed' ? 'Recherche impossible, recharge la playlist'
+      : filmCount < MIN_FILMS ? `Ces chansons ne viennent pas de films ou de séries${filmCount ? ` (${filmCount} sur les ${MIN_FILMS} qu'il faut)` : ''}`
+      : `${filmCount} titres reconnus`;
+    const simpleAdvance = isWeb || settings.mode === 'network';
     const canStart = !needsPlayers || settings.players.filter((p) => p.trim()).length >= 2;
+    const songs = trackPick === 'manual' ? manualPick.length : Math.min(trackCount || playableCount, playableCount);
+
+    const modeRules: Record<QuizMode, { icon: string; title: string; lines: string[] }> = {
+      network: {
+        icon: '🌐',
+        title: 'Mode en ligne',
+        lines: [
+          'Plus on répond vite, plus on gagne de points. Les bonnes réponses à la suite rapportent encore plus.',
+          'On peut rejoindre la partie en cours de route.',
+        ],
+      },
+      qcm: {
+        icon: '🎯',
+        title: 'QCM — 4 propositions',
+        lines: [
+          'Écoute l\'extrait et choisis la bonne réponse parmi 4 options.',
+          `Plus tu réponds vite, plus tu gagnes de points (entre ${POINTS_MIN} et ${POINTS_MAX} pts).`,
+          'Tu peux rejouer l\'extrait autant de fois que tu veux avant de répondre.',
+          'Raccourcis : touches 1 2 3 4 pour choisir, Espace pour rejouer.',
+        ],
+      },
+      free: {
+        icon: '✍️',
+        title: 'Saisie libre',
+        lines: [
+          'Écoute l\'extrait et tape ta réponse dans le champ texte.',
+          'Les majuscules, accents et espaces supplémentaires sont ignorés.',
+          `Plus tu réponds vite, plus tu gagnes de points (entre ${POINTS_MIN} et ${POINTS_MAX} pts).`,
+          'Raccourci : Entrée pour valider.',
+        ],
+      },
+      multi: {
+        icon: '🔔',
+        title: 'Multi-joueurs — Buzzer',
+        lines: [
+          'Tous les joueurs écoutent ensemble. Buzzez dès que vous reconnaissez le morceau.',
+          'Le premier à buzzer répond. Bonne réponse → points ; mauvaise → 0 pts.',
+          `Points par manche : entre ${POINTS_MIN} et ${POINTS_MAX} selon la vitesse du buzz.`,
+          'Raccourci : Espace pour buzzer (joueur 1).',
+        ],
+      },
+      chrono: {
+        icon: '⏱',
+        title: 'Chrono — Le plus vite possible',
+        lines: [
+          'Réponds le plus vite possible : ton score final est ton temps total cumulé.',
+          'Moins tu mets de temps, mieux c\'est.',
+          'Mauvaise réponse ou abandon : +10 secondes de pénalité.',
+          'Raccourcis : touches 1 2 3 4 pour choisir, Espace pour rejouer.',
+        ],
+      },
+      elimination: {
+        icon: '⚡',
+        title: 'Élimination — Le dernier debout gagne',
+        lines: [
+          'Tous les joueurs écoutent ensemble. Le premier à buzzer répond.',
+          'Bonne réponse → tu restes. Mauvaise réponse → tu es éliminé(e) !',
+          'Le dernier joueur encore en jeu gagne. S\'il en reste plusieurs à la fin, les points décident.',
+          'Espace pour buzzer (joueur 1).',
+        ],
+      },
+    };
+
+    const rule = modeRules[settings.mode];
 
     return (
       <div className="screen quiz-screen">
         <div className="quiz-header">
           <button className="btn-ghost" onClick={() => setPhase('setup')}>← Retour</button>
-          <h1 className="quiz-title">Réglages</h1>
+          <h1 className="quiz-title">Prêts à jouer ?</h1>
           <div style={{ width: 80 }} />
         </div>
-        <div className="quiz-body">
-          <p className="quiz-hint">{tracks.length} morceaux chargés.</p>
+        <div className="quiz-body quiz-config-body">
+          <div className="quiz-config-music">
+            <span>{theme && <strong>{theme} · </strong>}{tracks.length} morceaux chargés</span>
+            <button className="btn-secondary btn-small" onClick={() => setPhase('setup')}>Changer de musique</button>
+          </div>
 
-          {/* Network mode — featured card at the top */}
           <button
             className={`net-mode-card ${settings.mode === 'network' ? 'is-active' : ''}`}
             onClick={() => setSettings((s) => ({ ...s, mode: 'network' }))}
           >
-            <div className="net-mode-card-icon">🌐</div>
+            <div className="net-mode-card-icon">📱</div>
             <div className="net-mode-card-body">
-              <strong>Mode en ligne</strong>
-              <span>Chaque joueur rejoint sur son téléphone — comme Kahoot, mais mieux.</span>
+              <strong>Chacun sur son téléphone</strong>
+              <span>La musique sort de cet écran, les joueurs rejoignent avec un QR code.</span>
             </div>
             <div className="net-mode-card-check">{settings.mode === 'network' ? '✓' : ''}</div>
           </button>
 
-          {settings.mode === 'network' && (
-            <div className="quiz-section">
-              <h3>Serveur de jeu</h3>
-              <input
-                className="quiz-server-url-input"
-                type="text"
-                value={settings.serverUrl}
-                onChange={(e) => setSettings((s) => ({ ...s, serverUrl: e.target.value }))}
-                placeholder="wss://quiz.stan-bouchet.fr"
-                spellCheck={false}
-              />
-              <p className="quiz-hint" style={{ marginTop: 8 }}>
-                Les joueurs ouvrent <strong>quiz.stan-bouchet.fr</strong> sur leur téléphone.
-              </p>
-            </div>
-          )}
 
           <div className="quiz-section">
-            <h3>Mode solo / local</h3>
+            <h3>Ou sur cet écran</h3>
             <div className="quiz-options">
               {([
                 ['qcm',         'QCM',           '4 propositions'],
@@ -1258,86 +1272,6 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                 >
                   <strong>{label}</strong>
                   <span>{hint}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="quiz-section">
-            <h3>À deviner</h3>
-            <div className="quiz-options">
-              {([
-                ['title',  'Titre'],
-                ['artist', 'Artiste'],
-                ['both',   'Les deux'],
-                ['decade', 'Décennie'],
-              ] as [QuizTarget, string][]).map(([t, label]) => (
-                <button
-                  key={t}
-                  className={`quiz-option ${settings.target === t ? 'is-active' : ''}`}
-                  onClick={() => setSettings((s) => ({ ...s, target: t }))}
-                >
-                  <strong>{label}</strong>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="quiz-section">
-            <h3>Difficulté</h3>
-            <div className="quiz-options">
-              {(Object.keys(DIFFICULTY_PRESETS) as QuizDifficulty[]).map((d) => (
-                <button
-                  key={d}
-                  className={`quiz-option ${settings.difficulty === d ? 'is-active' : ''}`}
-                  onClick={() => setSettings((s) => ({ ...s, difficulty: d }))}
-                >
-                  <strong>{DIFFICULTY_PRESETS[d].label}</strong>
-                  <span>{DIFFICULTY_PRESETS[d].duration}s par défaut</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="quiz-section">
-            <h3>Durée d'extrait</h3>
-            <div className="quiz-slider-row">
-              <input
-                type="range"
-                min={1}
-                max={30}
-                step={1}
-                value={settings.customDuration || effectiveDuration}
-                onChange={(e) =>
-                  setSettings((s) => ({ ...s, customDuration: Number(e.target.value) }))
-                }
-              />
-              <span className="quiz-slider-value">
-                {settings.customDuration > 0
-                  ? `${settings.customDuration}s`
-                  : `${effectiveDuration}s (auto)`}
-              </span>
-            </div>
-            {settings.customDuration > 0 && (
-              <button
-                className="btn-ghost btn-small"
-                onClick={() => setSettings((s) => ({ ...s, customDuration: 0 }))}
-              >
-                Revenir à la durée auto
-              </button>
-            )}
-          </div>
-
-          <div className="quiz-section">
-            <h3>Compte à rebours avant chaque manche</h3>
-            <div className="quiz-options">
-              {[0, 3, 5, 10, 15, 20, 30].map((c) => (
-                <button
-                  key={c}
-                  className={`quiz-option ${settings.countdown === c ? 'is-active' : ''}`}
-                  onClick={() => setSettings((s) => ({ ...s, countdown: c }))}
-                >
-                  <strong>{c === 0 ? 'Aucun' : `${c}s`}</strong>
                 </button>
               ))}
             </div>
@@ -1420,39 +1354,158 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
             </div>
           )}
 
-          <div className="quiz-section">
-            <h3>Pistes à jouer</h3>
-            <div className="quiz-options" style={{ marginBottom: 12 }}>
-              <button
-                className={`quiz-option ${trackPick === 'random' ? 'is-active' : ''}`}
-                onClick={() => setTrackPick('random')}
-              >
-                <strong>🎲 Aléatoire</strong>
-                <span>N pistes au hasard</span>
-              </button>
-              <button
-                className={`quiz-option ${trackPick === 'manual' ? 'is-active' : ''}`}
-                onClick={() => setTrackPick('manual')}
-              >
-                <strong>☑ Choisir</strong>
-                <span>Sélection manuelle</span>
-              </button>
+          {!isWeb && settings.mode === 'network' && (
+            <div className="quiz-section">
+              <h3>Serveur de jeu</h3>
+              <input
+                className="quiz-server-url-input"
+                type="text"
+                value={settings.serverUrl}
+                onChange={(e) => setSettings((s) => ({ ...s, serverUrl: e.target.value }))}
+                placeholder="wss://quiz.stan-bouchet.fr"
+                spellCheck={false}
+              />
+              <p className="quiz-hint" style={{ marginTop: 8 }}>
+                Les joueurs ouvrent cette adresse sur leur téléphone.
+              </p>
             </div>
+          )}
 
-            {trackPick === 'random' && (
-              <div className="quiz-options">
-                {[5, 10, 15, 20, 30, 0].filter((n) => n === 0 || n <= tracks.length).map((n) => (
+          <ul className="quiz-rules-list quiz-config-rules">
+            {rule.lines.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+
+          <div className="quiz-section">
+            <h3>À deviner</h3>
+            <div className="quiz-options">
+              {([
+                ['title',  'Titre'],
+                ['artist', 'Artiste'],
+                ['both',   'Les deux'],
+                ['film',   '🎬 Film, série, dessin animé'],
+                ['mixed',  '🎲 Mixte'],
+                ['decade', 'Décennie'],
+              ] as [QuizTarget, string][]).filter(([t]) => (t !== 'decade' || hasDecades(tracks)) && (t !== 'film' || isWeb)).map(([t, label]) => (
+                <button
+                  key={t}
+                  className={`quiz-option ${settings.target === t ? 'is-active' : ''}`}
+                  disabled={t === 'film' && filmCount < MIN_FILMS}
+                  onClick={() => setSettings((s) => ({ ...s, target: t }))}
+                >
+                  <strong>{label}</strong>
+                  {t === 'mixed' && <span>La question change à chaque morceau</span>}
+                  {t === 'film' && <span role="status">{filmHint}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {trackPick === 'random' && (
+          <div className="quiz-section">
+            <h3>Nombre de chansons</h3>
+              <div className="quiz-options quiz-options--tight">
+                {[5, 10, 15, 20, 30, 0].filter((n) => n === 0 || n <= playableCount).map((n) => (
                   <button
                     key={n}
                     className={`quiz-option ${trackCount === n ? 'is-active' : ''}`}
                     onClick={() => setTrackCount(n)}
                   >
                     <strong>{n === 0 ? 'Toutes' : String(n)}</strong>
-                    {n === 0 && <span>{tracks.length} morceaux</span>}
+                    {n === 0 && <span>{playableCount} {settings.target === 'film' ? 'films et séries' : 'morceaux'}</span>}
                   </button>
                 ))}
               </div>
+          </div>
+          )}
+
+          <details className="quiz-more">
+            <summary>
+              Plus d'options
+              <small>{[
+                DIFFICULTY_PRESETS[settings.difficulty].label,
+                `${effectiveDuration}s par extrait`,
+                settings.mode !== 'network' && settings.countdown > 0 && `compte à rebours ${settings.countdown}s`,
+                settings.jukebox && 'enchaînement automatique',
+              ].filter(Boolean).join(' · ')}</small>
+            </summary>
+          <div className="quiz-section">
+            <h3>Difficulté</h3>
+            <div className="quiz-options">
+              {(Object.keys(DIFFICULTY_PRESETS) as QuizDifficulty[]).map((d) => (
+                <button
+                  key={d}
+                  className={`quiz-option ${settings.difficulty === d ? 'is-active' : ''}`}
+                  onClick={() => setSettings((s) => ({ ...s, difficulty: d }))}
+                >
+                  <strong>{DIFFICULTY_PRESETS[d].label}</strong>
+                  <span>{defaultDuration(settings.mode, d)}s par défaut</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="quiz-section">
+            <h3>Durée d'extrait</h3>
+            <div className="quiz-slider-row">
+              <input
+                type="range"
+                min={1}
+                max={30}
+                step={1}
+                value={settings.customDuration || effectiveDuration}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, customDuration: Number(e.target.value) }))
+                }
+              />
+              <span className="quiz-slider-value">
+                {settings.customDuration > 0
+                  ? `${settings.customDuration}s`
+                  : `${effectiveDuration}s (auto)`}
+              </span>
+            </div>
+            {settings.customDuration > 0 && (
+              <button
+                className="btn-ghost btn-small"
+                onClick={() => setSettings((s) => ({ ...s, customDuration: 0 }))}
+              >
+                Revenir à la durée auto
+              </button>
             )}
+          </div>
+
+          {settings.mode !== 'network' && <div className="quiz-section">
+            <h3>Compte à rebours avant chaque manche</h3>
+            <div className="quiz-options">
+              {[0, 3, 5, 10, 15, 20, 30].map((c) => (
+                <button
+                  key={c}
+                  className={`quiz-option ${settings.countdown === c ? 'is-active' : ''}`}
+                  onClick={() => setSettings((s) => ({ ...s, countdown: c }))}
+                >
+                  <strong>{c === 0 ? 'Aucun' : `${c}s`}</strong>
+                </button>
+              ))}
+            </div>
+          </div>}
+
+          <div className="quiz-section">
+            <h3>Choix des chansons</h3>
+            <div className="quiz-options" style={{ marginBottom: 12 }}>
+              <button
+                className={`quiz-option ${trackPick === 'random' ? 'is-active' : ''}`}
+                onClick={() => setTrackPick('random')}
+              >
+                <strong>🎲 Au hasard</strong>
+                <span>Tirées au hasard</span>
+              </button>
+              <button
+                className={`quiz-option ${trackPick === 'manual' ? 'is-active' : ''}`}
+                onClick={() => setTrackPick('manual')}
+              >
+                <strong>☑ Une par une</strong>
+                <span>Je coche dans la liste</span>
+              </button>
+            </div>
 
             {trackPick === 'manual' && (
               <div className="quiz-track-picker">
@@ -1493,187 +1546,30 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
           </div>
 
           <div className="quiz-section">
-            <h3>Mode Jukebox 🎶</h3>
+            <h3>{simpleAdvance ? 'Enchaînement' : 'Mode Jukebox 🎶'}</h3>
             <div className="quiz-options">
               <button
                 className={`quiz-option ${!settings.jukebox ? 'is-active' : ''}`}
                 onClick={() => setSettings((s) => ({ ...s, jukebox: false }))}
               >
-                <strong>Off</strong>
+                <strong>{simpleAdvance ? 'Manuel' : 'Off'}</strong>
                 <span>Avancer manuellement</span>
               </button>
               <button
                 className={`quiz-option ${settings.jukebox ? 'is-active' : ''}`}
                 onClick={() => setSettings((s) => ({ ...s, jukebox: true }))}
               >
-                <strong>🎶 Jukebox</strong>
-                <span>Auto-avance + musique en fond</span>
+                <strong>{simpleAdvance ? 'Automatique' : '🎶 Jukebox'}</strong>
+                <span>{simpleAdvance ? `Manche suivante après ${JUKEBOX_AUTOADVANCE}s` : 'Auto-avance + musique en fond'}</span>
               </button>
             </div>
           </div>
 
-          <button
-            className="btn-primary btn-large"
-            onClick={() => setPhase('rules')}
-            disabled={!canStart || (trackPick === 'manual' && selectedTrackIndices.size === 0)}
-            style={{ marginTop: 24, width: '100%' }}
-          >
-            ▶ Voir les règles
-            {trackPick === 'random' && trackCount > 0 && tracks.length > 0
-              ? ` · ${Math.min(trackCount, tracks.length)} pistes`
-              : trackPick === 'manual' && selectedTrackIndices.size > 0
-              ? ` · ${selectedTrackIndices.size} pistes`
-              : ''}
-          </button>
+          </details>
         </div>
-      </div>
-    );
-  }
-
-  if (phase === 'rules') {
-    const trackCountLabel = trackPick === 'manual'
-      ? selectedTrackIndices.size
-      : Math.min(trackCount === 0 ? tracks.length : trackCount, tracks.length);
-
-    const modeRules: Record<string, { icon: string; title: string; lines: string[] }> = {
-      qcm: {
-        icon: '🎯',
-        title: 'QCM — 4 propositions',
-        lines: [
-          'Écoute l\'extrait et choisis la bonne réponse parmi 4 options.',
-          `Plus tu réponds vite, plus tu gagnes de points (entre ${POINTS_MIN} et ${POINTS_MAX} pts).`,
-          'Tu peux rejouer l\'extrait autant de fois que tu veux avant de répondre.',
-          'Raccourcis : touches 1 2 3 4 pour choisir, Espace pour rejouer.',
-        ],
-      },
-      free: {
-        icon: '✍️',
-        title: 'Saisie libre',
-        lines: [
-          'Écoute l\'extrait et tape ta réponse dans le champ texte.',
-          'Les majuscules, accents et espaces supplémentaires sont ignorés.',
-          `Bonne réponse : ${POINTS_MAX} pts. Mauvaise réponse : ${POINTS_MIN} pts de consolation.`,
-          'Raccourci : Espace pour rejouer, Entrée pour valider.',
-        ],
-      },
-      multi: {
-        icon: '🔔',
-        title: 'Multi-joueurs — Buzzer',
-        lines: [
-          'Tous les joueurs écoutent ensemble. Buzzez dès que vous reconnaissez le morceau.',
-          'Le premier à buzzer répond. Bonne réponse → points ; mauvaise → 0 pts.',
-          `Points par manche : entre ${POINTS_MIN} et ${POINTS_MAX} selon la vitesse du buzz.`,
-          'Raccourci : Espace pour buzzer (joueur 1).',
-        ],
-      },
-      chrono: {
-        icon: '⏱',
-        title: 'Chrono — Le plus vite possible',
-        lines: [
-          'Réponds le plus vite possible : ton score final est ton temps total cumulé.',
-          'Moins tu mets de temps, mieux c\'est.',
-          'Mauvaise réponse ou abandon : +10 secondes de pénalité.',
-          'Raccourcis : touches 1 2 3 4 pour choisir, Espace pour rejouer.',
-        ],
-      },
-      elimination: {
-        icon: '⚡',
-        title: 'Élimination — Le dernier debout gagne',
-        lines: [
-          'Tous les joueurs écoutent ensemble. Le premier à buzzer répond.',
-          'Bonne réponse → tu restes. Mauvaise réponse → tu es éliminé(e) !',
-          'Le dernier joueur encore en jeu remporte la partie.',
-          'Espace pour buzzer (joueur 1).',
-        ],
-      },
-    };
-
-    const targetLabel: Record<string, string> = {
-      title:  'le titre',
-      artist: 'l\'artiste',
-      both:   'le titre ET l\'artiste',
-      decade: 'la décennie',
-    };
-
-    const rule = modeRules[settings.mode];
-
-    return (
-      <div className="screen quiz-screen">
-        <div className="quiz-header">
-          <button className="btn-ghost" onClick={() => setPhase('config')}>← Retour</button>
-          <h1 className="quiz-title">Règles</h1>
-          <div style={{ width: 80 }} />
-        </div>
-        <div className="quiz-body quiz-rules-body">
-
-          <div className="quiz-rules-summary">
-            <span className="quiz-rules-badge">{trackCountLabel} pistes</span>
-            <span className="quiz-rules-badge">{effectiveDuration}s par extrait</span>
-            <span className="quiz-rules-badge">Deviner {targetLabel[settings.target]}</span>
-            {settings.countdown > 0 && (
-              <span className="quiz-rules-badge">Compte à rebours {settings.countdown}s</span>
-            )}
-            {settings.jukebox && (
-              <span className="quiz-rules-badge quiz-rules-badge-jukebox">🎶 Jukebox activé</span>
-            )}
-          </div>
-
-          <div className="quiz-rules-card">
-            <div className="quiz-rules-card-title">
-              <span className="quiz-rules-card-icon">{rule.icon}</span>
-              {rule.title}
-            </div>
-            <ul className="quiz-rules-list">
-              {rule.lines.map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-          </div>
-
-          {(settings.mode === 'multi' || settings.mode === 'elimination') && (
-            <div className="quiz-rules-card">
-              <div className="quiz-rules-card-title">
-                <span className="quiz-rules-card-icon">👥</span>
-                Joueurs ({settings.players.filter(p => p.trim()).length})
-              </div>
-              <div className="quiz-rules-players">
-                {settings.players.filter(p => p.trim()).map((p, i) => (
-                  <span key={i} className={`quiz-rules-player quiz-kahoot-${KAHOOT_COLORS[i % 4].key}`}>
-                    {KAHOOT_COLORS[i % 4].shape} {p}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {settings.jukebox && (
-            <div className="quiz-rules-card">
-              <div className="quiz-rules-card-title">
-                <span className="quiz-rules-card-icon">🎶</span>
-                Mode Jukebox
-              </div>
-              <ul className="quiz-rules-list">
-                <li>Après chaque révélation, le quiz avance automatiquement en {JUKEBOX_AUTOADVANCE}s.</li>
-                <li>Sur bonne réponse : la chanson se lance dans le lecteur en bas de l'écran.</li>
-                <li>Clique sur "Suivant" pour passer immédiatement sans attendre.</li>
-              </ul>
-            </div>
-          )}
-
-          <div className="quiz-rules-card quiz-rules-card-global">
-            <div className="quiz-rules-card-title">
-              <span className="quiz-rules-card-icon">⌨️</span>
-              Raccourcis globaux
-            </div>
-            <ul className="quiz-rules-list">
-              <li><kbd>F11</kbd> — Plein écran</li>
-              <li><kbd>Échap</kbd> — Abandonner la manche (0 pt)</li>
-              <li><kbd>Entrée</kbd> — Passer à la suite après révélation</li>
-            </ul>
-          </div>
-
-          <button className="btn-primary btn-large quiz-rules-start" onClick={startQuiz}>
-            C'est parti ! 🚀
+        <div className="quiz-launch">
+          <button className="btn-primary btn-large" onClick={startQuiz} disabled={!canStart || songs === 0}>
+            {settings.mode === 'network' ? 'Inviter les joueurs' : "C'est parti !"} · {songs} chanson{songs > 1 ? 's' : ''}
           </button>
         </div>
       </div>
@@ -1746,7 +1642,8 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
             const blurPx = Math.round(28 * timerProgress);
             return (
               <div className="quiz-mystery">
-                {currentTrack.cover_url && (
+                {/* Soundtrack covers are film posters. */}
+                {currentTrack.cover_url && target !== 'film' && (
                   <img
                     src={currentTrack.cover_url}
                     alt=""
@@ -1784,10 +1681,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                   </svg>
                   <div
                     className="quiz-vinyl-disc"
-                    style={{
-                      background: theme.gradient,
-                      boxShadow: `0 12px 40px ${theme.glow}, inset 0 -8px 16px rgba(0,0,0,0.25)`,
-                    }}
+                    style={{ '--label': theme.gradient } as CSSProperties}
                   >
                     <span
                       className="quiz-vinyl-icon"
@@ -1800,7 +1694,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                     {Math.ceil(timerProgress * effectiveDuration)}
                   </div>
                 </div>
-                <p className="quiz-mystery-label">À toi de jouer !</p>
+                <p className="quiz-mystery-label">{QUESTION_LABEL[target]}</p>
                 <button className="btn-secondary" onClick={replay}>↻ Rejouer l'extrait</button>
               </div>
             );
@@ -1841,6 +1735,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                     <img src={currentTrack.cover_url} alt="" className="quiz-reveal-cover" />
                   )}
                   <div className="quiz-reveal-info">
+                    {currentTrack.film && <span className="quiz-reveal-film">🎬 {currentTrack.film.film}</span>}
                     <span className="quiz-reveal-title">{currentTrack.title}</span>
                     <span className="quiz-reveal-artist">{currentTrack.artist}</span>
                     {currentTrack.album && (
@@ -1849,7 +1744,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                     <div className="quiz-reveal-links">
                       <button
                         className="quiz-reveal-deezer-btn"
-                        onClick={() => invoke('plugin:shell|open', { path: deezerSearchUrl }).catch(() => {})}
+                        onClick={() => openExternal(deezerSearchUrl)}
                         title="Rechercher sur Deezer"
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm0 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm-1-6h2V8h-2v8zm0-10h2V4h-2v2z"/></svg>
@@ -1861,13 +1756,18 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                           disabled={ytVideoLoading}
                           onClick={() => {
                             if (ytVideoLoading) return;
-                            setYtVideoLoading(true);
                             const query = `${currentTrack.title} ${currentTrack.artist} clip officiel`;
-                            invoke<string>('get_youtube_video_id', { query })
+                            // A popup opened after an async call would be blocked by the browser.
+                            if (isWeb) {
+                              openExternal(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`);
+                              return;
+                            }
+                            setYtVideoLoading(true);
+                            call<string>('get_youtube_video_id', { query })
                               .then((id) => setYtVideoId(id))
                               .catch(() => {
                                 const q = encodeURIComponent(query);
-                                invoke('plugin:shell|open', { path: `https://www.youtube.com/results?search_query=${q}` }).catch(() => {});
+                                openExternal(`https://www.youtube.com/results?search_query=${q}`);
                               })
                               .finally(() => setYtVideoLoading(false));
                           }}
@@ -1941,7 +1841,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                 </div>
 
                 {/* Full song — local file → MiniPlayer, otherwise → stream via yt-dlp */}
-                {!revealFullSong && (() => {
+                {!isWeb && !revealFullSong && (() => {
                   const localFile = onJukeboxPlay ? findJukeboxFile(currentTrack, audioFiles) : null;
                   if (localFile && onJukeboxPlay) {
                     return (
@@ -1954,7 +1854,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                     if (ytStreamLoading) return;
                     setYtStreamLoading(true);
                     const query = `${currentTrack.title} ${currentTrack.artist}`;
-                    invoke<string>('get_youtube_stream_url', { query })
+                    call<string>('get_youtube_stream_url', { query })
                       .then((url) => {
                         const audio = audioRef.current;
                         if (!audio) return;
@@ -1983,6 +1883,8 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                     </div>
                   );
                 })()}
+
+                {isWeb && <ReportButton key={currentRound} track={currentTrack} />}
 
                 {wikiSnippet && (
                   <div className="quiz-wiki-snippet">
@@ -2067,15 +1969,22 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                 autoFocus
                 type="text"
                 placeholder={
-                  settings.target === 'title'
+                  target === 'title'
                     ? 'Titre du morceau...'
-                    : settings.target === 'artist'
+                    : target === 'artist'
                     ? 'Artiste...'
+                    : target === 'film'
+                    ? 'Nom du film, de la série, du dessin animé...'
                     : 'Titre ou artiste...'
                 }
                 value={freeInput}
                 onChange={(e) => setFreeInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && freeInput && handleFreeSubmit()}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  // Otherwise the global "Enter = next round" shortcut skips the reveal.
+                  e.stopPropagation();
+                  if (freeInput) handleFreeSubmit();
+                }}
               />
               <button
                 className="btn-primary"
@@ -2115,8 +2024,8 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                 <div className="quiz-buzzers">
                   {settings.players
                     .filter((p) => settings.mode !== 'elimination' || !eliminatedPlayers.includes(p))
-                    .map((p, i) => {
-                      const key = settings.keyBindings[i];
+                    .map((p) => {
+                      const key = settings.keyBindings[settings.players.indexOf(p)];
                       return (
                         <button key={p} className="quiz-buzzer" onClick={() => handleBuzz(p)}>
                           🔔 {p}
@@ -2145,7 +2054,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                         className={`quiz-kahoot-btn quiz-kahoot-${KAHOOT_COLORS[i % 4].key} ${pickedOption === opt ? 'is-picked' : ''}`}
                         onClick={() => {
                           setPickedOption(opt);
-                          handleMultiValidate(opt === answerFor(currentTrack, settings.target));
+                          handleMultiValidate(opt === answerFor(currentTrack, target));
                         }}
                       >
                         <span className="quiz-kahoot-shape">{KAHOOT_COLORS[i % 4].shape}</span>
@@ -2180,13 +2089,16 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
         <div className="quiz-body quiz-result">
           {settings.mode === 'elimination' ? (() => {
             const survivors = settings.players.filter((p) => !eliminatedPlayers.includes(p));
-            const winner = survivors[0] ?? eliminatedPlayers[eliminatedPlayers.length - 1] ?? '?';
+            // Several survivors when the tracks run out: points decide.
+            const ranked = playerScores.filter(([p]) => survivors.includes(p));
+            const winners = ranked.filter(([, points]) => points === ranked[0][1]).map(([p]) => p);
+            const winner = winners.join(' & ') || eliminatedPlayers[eliminatedPlayers.length - 1];
             return (
               <>
                 <div className="quiz-elim-winner">
                   <div className="quiz-elim-crown">👑</div>
                   <div className="quiz-elim-winner-name">{winner}</div>
-                  <div className="quiz-elim-subtitle">Gagnant(e) !</div>
+                  <div className="quiz-elim-subtitle">{winners.length > 1 ? 'Égalité !' : 'Gagnant(e) !'}</div>
                 </div>
                 <div className="quiz-elim-eliminated">
                   {[...eliminatedPlayers].reverse().map((p, i) => (
@@ -2281,6 +2193,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
           </div>
 
           <QrShare
+            serverUrl={settings.serverUrl}
             mode={settings.mode}
             score={score}
             maxScore={maxScore}
@@ -2307,43 +2220,36 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
 }
 
 function QrShare({
-  mode, score, maxScore, correctCount, total, chronoTotal, playerScores, formatChronoTime,
+  serverUrl, mode, score, maxScore, correctCount, total, chronoTotal, playerScores, formatChronoTime,
 }: {
+  serverUrl: string;
   mode: string; score: number; maxScore: number; correctCount: number; total: number;
   chronoTotal: number; playerScores: [string, number][]; formatChronoTime: (s: number) => string;
 }) {
+  const publicUrl = usePublicUrl(serverUrl);
   const [show, setShow] = useState(false);
-  const [imgOk, setImgOk] = useState(true);
 
-  const buildText = () => {
-    const header = '🎵 Quizeo — Blind Test';
-    if (mode === 'chrono')
-      return `${header}\n⏱ ${formatChronoTime(chronoTotal)}\n${correctCount}/${total} bonnes réponses`;
-    if (mode === 'multi')
-      return `${header}\n🏆 Classement\n${playerScores.map(([p, s], i) => `${i + 1}. ${p} — ${s} pts`).join('\n')}`;
-    return `${header}\n🎯 Score : ${score}/${maxScore} pts\n${correctCount}/${total} bonnes réponses`;
+  const buildLink = () => {
+    // After the "#", so that names and scores never reach the server.
+    const params = new URLSearchParams(
+      mode === 'multi' || mode === 'elimination'
+        ? playerScores.slice(0, 20).map(([name, points]) => ['j', `${name}~${points}`])
+        : { s: String(score), m: String(maxScore), c: String(correctCount), n: String(total) },
+    );
+    if (mode === 'chrono') params.set('t', formatChronoTime(chronoTotal));
+    return `${publicUrl}/score#${params}`;
   };
-
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(buildText())}&size=180x180&color=FF7B54&bgcolor=0a0e1a&margin=10`;
 
   return (
     <div className="quiz-qr-wrap">
-      <button className="btn-ghost btn-small quiz-qr-toggle" onClick={() => { setShow((s) => !s); setImgOk(true); }}>
+      <button className="btn-ghost btn-small quiz-qr-toggle" onClick={() => setShow((s) => !s)}>
         {show ? '✕ Fermer le QR' : '📱 Partager le score'}
       </button>
-      {show && imgOk && (
+      {show && (
         <div className="quiz-qr-card">
-          <img
-            src={qrUrl}
-            alt="QR code du score"
-            className="quiz-qr-img"
-            onError={() => setImgOk(false)}
-          />
+          <QrCode text={buildLink()} label="QR code du score" />
           <p className="quiz-qr-hint">Scanne avec ton téléphone</p>
         </div>
-      )}
-      {show && !imgOk && (
-        <p className="quiz-qr-offline">QR indisponible hors-ligne</p>
       )}
     </div>
   );

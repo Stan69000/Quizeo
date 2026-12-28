@@ -1,0 +1,130 @@
+/*
+ * Party look of the screens other than the home screen, on top of App.css.
+ * Menus, lobby and results are festive; a round stays plain so that the answers stand out.
+ */
+
+:root { --ink: #2b0a2f; --yellow: #ffd23f; }
+
+body::after { display: none; }
+button, input, select { font-family: inherit; }
+.app { --party-shade: var(--ink); background: var(--app-sky); }
+.app::before { background: repeating-conic-gradient(from 4.5deg at 50% 0%, var(--app-ray) 0deg 9deg, transparent 9deg 18deg); }
+
+/* String lights over every screen but the home screen, which has its own, and the rounds. */
+.app-lights { display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 0; }
+.app-lights .party-lights { height: 64px; z-index: auto; }
+@media (min-height: 700px) {
+  .app:not(:has(.qz-home, .quiz-playing, .net-game)) .app-lights { display: block; }
+  .app:not(:has(.qz-home, .quiz-playing, .net-game)) .app-container { padding-top: 68px; }
+}
+.app:has(.quiz-playing, .net-game) { background: var(--app-calm); }
+.app:has(.quiz-playing, .net-game)::before { display: none; }
+
+/* ── Buttons ── */
+.btn-primary, .button-primary, .net-start-btn, .net-action-btn:not(.net-action-end), .analyze-button, .download-button,
+.setup-folder-button, .confirmation-button.confirm, .cin-start-btn, .cin-next-btn {
+  border: 0;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  box-shadow: 0 5px 0 var(--ink);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.btn-primary:hover:not(:disabled), .net-start-btn:hover:not(:disabled), .net-action-btn:not(.net-action-end):hover,
+.cin-start-btn:hover, .cin-next-btn:hover {
+  background: #ffdc66; opacity: 1; transform: translateY(-2px); box-shadow: 0 7px 0 var(--ink);
+}
+.btn-primary:active:not(:disabled), .net-start-btn:active:not(:disabled), .net-action-btn:not(.net-action-end):active {
+  opacity: 1; transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
+}
+.net-action-end { border-radius: 999px; background: var(--color-bg-tertiary); color: var(--color-text-primary); font-weight: 600; }
+.btn-secondary, .btn-ghost, .quiz-setup-tab { border-radius: 999px; }
+/* Room for the shadow of the bottom buttons, in containers that hide what overflows. */
+.net-lobby, .net-game { padding-bottom: 7px; }
+.web-gate a.btn-primary { color: var(--ink); }
+
+/* ── Cards ── */
+.quiz-option, .quiz-suggested-tile, .net-mode-card, .net-player-row, .net-lb-row, .reports-card, .quiz-history-item {
+  border-width: 2px; border-radius: 16px;
+}
+.quiz-header { border-bottom: 0; }
+.quiz-title, .net-lobby-title { font-size: clamp(22px, 2vw, 32px); font-weight: 600; }
+.quiz-section h3, .quiz-suggested-label, .net-players-title, .net-round-badge, .net-pin-label {
+  font-family: var(--font-display); font-size: clamp(16px, 1.2vw, 20px); font-weight: 600;
+  letter-spacing: 0; text-transform: none; color: var(--color-text-primary);
+}
+.quiz-option span, .quiz-suggested-text, .net-mode-card-body span { font-size: 14px; }
+.team-dot { box-shadow: 0 0 0 2px #fff; }
+.team-scores div { background: var(--color-bg-tertiary); border-width: 3px; border-radius: 16px; }
+.net-player-avatar, .net-podium-avatar { background: var(--yellow); color: var(--ink); font-family: var(--font-display); }
+.net-player-row:nth-child(5n + 2) .net-player-avatar { background: #1fd1c1; }
+.net-player-row:nth-child(5n + 3) .net-player-avatar { background: #ff8fb8; }
+.net-player-row:nth-child(5n + 4) .net-player-avatar { background: #fff; }
+.net-player-row:nth-child(5n) .net-player-avatar { background: #ff9f1c; }
+
+/* ── Lobby and results ── */
+.net-pin-block { border: 0; border-radius: 28px; background: #2b0a2f; }
+.net-pin-block .net-pin-label, .net-pin-block .net-pin-hint, .net-pin-block .net-pin-hint strong { color: #fff; }
+.net-pin-value { background: none; -webkit-text-fill-color: currentColor; color: var(--yellow); font-weight: 700; }
+.net-final-title { font-size: clamp(30px, 3.6vw, 60px); font-weight: 700; }
+.net-podium-bar { border: 0; border-radius: 16px 16px 0 0; background: #2b0a2f; }
+.net-podium-first .net-podium-bar { background: var(--yellow); }
+.net-podium-second .net-podium-bar { background: #1fd1c1; }
+.net-podium-third .net-podium-bar { background: #ff9f1c; }
+.net-podium-name { font-size: clamp(15px, 1.2vw, 20px); }
+.net-podium-score { font-size: clamp(14px, 1vw, 18px); color: var(--color-text-primary); }
+.net-screen > .party-confetti { position: fixed; z-index: -1; }
+.net-screen { position: relative; z-index: 0; }
+.net-finale { background: var(--yellow); color: var(--ink); }
+
+/* ── Round ── */
+.quiz-qcm-option, .net-screen .net-option-preview {
+  border: 0; border-radius: 18px; background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 5px 0 rgba(43, 10, 47, 0.55);
+}
+.quiz-qcm-option:hover { background: #fff3c4; }
+.quiz-qcm-option.is-picked { background: var(--yellow); }
+.net-screen .net-option-preview.correct { background: #14773d; color: #fff; }
+.net-screen .net-options-preview:has(.correct) .net-option-preview:not(.correct) { opacity: 0.45; box-shadow: none; }
+.net-stage { font-family: var(--font-display); font-size: clamp(28px, 3.6vw, 60px); color: var(--color-text-primary); }
+.net-stage--count { font-size: clamp(140px, 30vh, 320px); color: var(--color-primary); }
+.quiz-mystery-label { font-size: clamp(24px, 2.4vw, 40px); }
+.quiz-countdown-big { text-shadow: none; }
+
+/* The record of the home screen; each round keeps its own label colour. */
+.quiz-vinyl-disc { background: repeating-radial-gradient(circle, #1c0620 0 3px, #43204a 4px 5px); box-shadow: 0 8px 0 rgba(0, 0, 0, 0.28); }
+.quiz-vinyl-disc::before { inset: 24%; border: 0; background: var(--label); }
+.quiz-vinyl-disc::after { display: none; }
+.quiz-vinyl-fg { filter: none !important; } /* its glow is cut to a square */
+.quiz-points-won { color: var(--color-warning); text-shadow: none; }
+.quiz-reveal-play-btn.is-playing { background: var(--color-primary); }
+.quiz-vinyl-bg { stroke: var(--color-border-light); }
+.quiz-next-sticky { background: none; }
+
+/* ── Sign-in ── */
+.web-gate { position: relative; min-height: 0; margin: auto; padding: 0; width: 100%; }
+.web-gate h1 { justify-content: center; margin-bottom: 8px; }
+.web-gate label, .web-gate a:not(.btn-primary) { color: #fff; }
+[data-theme="light"] .web-gate label, [data-theme="light"] .web-gate a:not(.btn-primary) { color: var(--ink); }
+.web-gate a.btn-primary { text-align: center; padding: 16px 28px; }
+
+/* ── Settings: one screen, the start button always in reach ── */
+.quiz-body.quiz-config-body { max-width: 900px; width: 100%; margin: 0 auto; padding-top: 12px; padding-bottom: 12px; }
+.quiz-config-music { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; font-size: 17px; }
+.quiz-config-rules { margin-top: 18px; color: var(--color-text-secondary); }
+.quiz-more { margin-top: 26px; padding: 14px 18px; border: 2px solid var(--color-border); border-radius: 16px; }
+.quiz-more summary { min-height: 32px; cursor: pointer; font: 600 18px/1.6 var(--font-display); }
+.quiz-more summary small { margin-left: 10px; font: 600 14px var(--font-body); color: var(--color-text-secondary); }
+.quiz-launch { width: 100%; max-width: 900px; margin: 0 auto; padding: 12px 24px; flex-shrink: 0; }
+.quiz-launch .btn-primary { width: 100%; }
+.quiz-launch .btn-primary:disabled { opacity: 1; background: #b58ba6; box-shadow: none; }
+.quiz-options--tight .quiz-option { flex-basis: 84px; align-items: center; text-align: center; }
+.quiz-search-result { flex-shrink: 0; }
+.net-screen .net-options-preview { gap: 12px; }
+@media (min-width: 1024px) { .quiz-launch { padding-left: 48px; padding-right: 48px; } }
+@media (max-width: 480px) {
+  .quiz-header { padding-left: 12px; padding-right: 12px; }
+  .quiz-header .btn-ghost { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+  .quiz-title { font-size: 20px; text-align: center; }
+}

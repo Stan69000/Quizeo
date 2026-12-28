@@ -1,9 +1,9 @@
 {
-  "name": "VoyageDL Quiz",
-  "short_name": "Quiz",
+  "name": "Quizeo",
+  "short_name": "Quizeo",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0d0d14",
-  "theme_color": "#0d0d14",
+  "background_color": "#7a0d4d",
+  "theme_color": "#7a0d4d",
   "icons": []
 }

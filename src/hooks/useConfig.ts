@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { AppConfig } from '../types';
+import { isWeb } from '../lib/platform';
 
 const DEFAULT_CONFIG: AppConfig = {
   download_dir: '',
@@ -22,6 +23,7 @@ export function useConfig() {
   }, []);
 
   const loadConfig = async () => {
+    if (isWeb) { setLoading(false); return; }
     try {
       setLoading(true);
       setError(null);

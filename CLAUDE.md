@@ -84,6 +84,29 @@ setup → home → main (download)
              ↘ quiz
 ```
 
+## Web version
+
+Same React app without Tauri, served by `game-server/` with the multiplayer rooms.
+
+- `/` is the players' phone page (`game-server/public/`), `/hote` the host app (`dist/`), protected by Authentik (OIDC) or `HOST_CODE`
+- `src/lib/platform.ts` is the only place that knows whether it runs in Tauri or on the web
+- `game-server/lib/`: `rooms.js` (game state, server-side timing), `deezer.js`, `films.js` (film, series or cartoon of each track: from its title, or from the song itself on Wikidata), `enrichment.js`, `auth.js` (host session), `oidc.js` (Authentik), `reports.js` (reported mistakes and corrections), `profiles.js` (opt-in progress), `store.js` (JSON files in `DATA_DIR`)
+- Room options: buzzers (first to buzz answers aloud, host judges, a wrong answer locks for 5 s), three lives (excludes teams), jokers (exclude buzzers). The server clock freezes during a pause or an answer
+- `/animateur` turns a phone into the host's remote (`animateur.js`), opened by a QR code holding a per-room key. It alone gets the answer before the reveal, and may only send `REMOTE_COMMANDS`
+- Players have no account: a random key on the phone identifies a profile, the server keeps only its hash. Profiles unused for a year are erased
+- Track info is sent to the server with each round for reports, never to the players before the reveal
+- Spotify is not an option: its developer policy forbids games and quizzes
+- Not on the web: downloads, full songs, cinema mode (all need `yt-dlp`)
+- Look: colours in `src/index.css`, party styles in `src/party.css`, phone pages in `game-server/public/theme.css`. Fonts are self-hosted in `game-server/public/fonts/`
+- Home to first song in two clicks: "Partie surprise" and the themes pick a playlist by themselves; rules and settings share one screen, rarer options are folded
+- The decade target is hidden unless every track has a year: Deezer omits it from playlists and only knows the reissue date
+
+```bash
+npm ci && npm --prefix game-server ci
+npm run web             # build, then serve on http://localhost:3010/hote
+npm run test:web        # plays every mode in headless Chrome, against the real Deezer API
+```
+
 ## Dev prerequisites
 
 - Node.js >= 18

@@ -1,7 +1,7 @@
 {
-  "name": "voyagedl-game-server",
+  "name": "quizeo-game-server",
   "version": "1.0.0",
-  "description": "WebSocket game server for VoyageDL multiplayer quiz",
+  "description": "Quizeo web server: site, Deezer proxy and multiplayer rooms",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
