@@ -10,7 +10,7 @@ import { toggleFullscreen } from '../../lib/fullscreen';
 import { Confetti, Crowd, StringLights } from '../PartyScene';
 import { MusicButton } from '../MusicButton';
 import { QrCode } from '../QrCode';
-import { Avatar, GAMES, GAME_IDS, GameArt, GameId, Rules, SOON, missing } from './games';
+import { Avatar, GAMES, GAME_IDS, GameArt, GameId, Rules, defaultRounds, missing, roundsLabel } from './games';
 import '../HomeScreen.css';
 
 interface GamesHomeProps {
@@ -63,25 +63,21 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
           {open ? (
             <GameSheet key={open} id={open} players={players.length} onBack={() => setOpen(null)} onBlindTest={onBlindTest} onParty={onParty} />
           ) : (
-            <>
-              <div className="pg-tiles">
-                {GAME_IDS.map((id) => (
-                  <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
-                    <GameArt id={id} />
-                    <span className="pg-tile-name">{GAMES[id].name}</span>
-                    <span>{GAMES[id].line}</span>
-                    <small>{Math.max(2, GAMES[id].min)} à {GAMES[id].max} joueurs · {GAMES[id].minutes} min</small>
-                  </button>
-                ))}
-              </div>
-              <ul className="pg-tiles pg-soon">
-                {SOON.map(([id, name]) => <li key={id}><GameArt id={id} /><span>{name}<small>Bientôt</small></span></li>)}
-              </ul>
-              <div className="pg-surprise">
+            <div className="pg-tiles">
+              {GAME_IDS.map((id) => (
+                <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
+                  <GameArt id={id} />
+                  <span className="pg-tile-name">{GAMES[id].name.replace(' ?', '\u00a0?')}</span>
+                  <span>{GAMES[id].line}</span>
+                  <small>{Math.max(2, GAMES[id].min)} à {GAMES[id].max} joueurs · {GAMES[id].minutes} min</small>
+                </button>
+              ))}
+              <div className="pg-tile pg-tile--surprise">
+                <span className="pg-tile-name">On ne choisit pas</span>
+                <span>{players.length < 2 ? 'Trois jeux à la suite, dès 2 joueurs dans la salle' : 'Trois jeux à la suite, sans rien régler'}</span>
                 <button className="pg-btn" onClick={onSurprise} disabled={players.length < 2}>Soirée surprise</button>
-                <span>{players.length < 2 ? 'Dès 2 joueurs dans la salle, les jeux s’enchaînent sans rien régler' : 'Les jeux s’enchaînent, sans rien régler'}</span>
               </div>
-            </>
+            </div>
           )}
         </main>
 
@@ -128,7 +124,7 @@ interface GameSheetProps {
 
 function GameSheet({ id, players, onBack, onBlindTest, onParty }: GameSheetProps) {
   const { name, min, max, minutes, rounds } = GAMES[id];
-  const [count, setCount] = useState(rounds[1]);
+  const [count, setCount] = useState(defaultRounds(id));
   const problem = missing(id, players);
 
   return (
@@ -155,8 +151,8 @@ function GameSheet({ id, players, onBack, onBlindTest, onParty }: GameSheetProps
         </>
       ) : (
         <>
-          <div className="pg-choices" role="group" aria-label="Nombre de questions">
-            <span>Questions</span>
+          <div className="pg-choices" role="group" aria-label={roundsLabel(id)}>
+            <span>{roundsLabel(id)}</span>
             {rounds.map((n) => <button key={n} className="qz-cat" aria-pressed={n === count} onClick={() => setCount(n)}>{n}</button>)}
           </div>
           <div className="pg-surprise">

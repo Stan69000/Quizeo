@@ -571,6 +571,30 @@ scenario('names: first names are offered again', async () => {
   await ana.click('#btn-join');
   await ana.locator('#lobby-name', { hasText: 'Ana' }).waitFor();
 
+  // Another evening, on a phone that remembers nothing: the big screen knows who came.
+  const other = await hostPage();
+  await other.evaluate(() => localStorage.setItem('quizeo-player-names', JSON.stringify(['Zoé', 'Lou'])));
+  await other.evaluate(() => sessionStorage.clear());
+  await other.reload();
+  const newPin = (await other.locator('.pg-pin').innerText()).trim();
+  const blank = await newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  await blank.goto(`${BASE}/?pin=${newPin}`);
+  assert.equal(await blank.inputValue('#input-name'), '');
+  await blank.locator('.name-btn', { hasText: 'Lou' }).waitFor();
+  await shot(blank, 'phone-guests');
+  await blank.locator('.name-btn', { hasText: 'Zoé' }).tap();
+  await blank.click('#btn-join');
+  await on(blank, 'lobby');
+  const last = await newPage();
+  await last.goto(`${BASE}/?pin=${newPin}`);
+  await last.locator('.name-btn', { hasText: 'Lou' }).waitFor();
+  assert.equal(await last.locator('.name-btn', { hasText: 'Zoé' }).count(), 0, 'already in the room');
+  await last.fill('#input-name', 'Nina');
+  await last.click('#btn-join');
+  await on(last, 'lobby');
+  await other.getByText('2 joueurs dans la salle').waitFor();
+  assert.match(await other.evaluate(() => localStorage.getItem('quizeo-player-names')), /Nina/);
+
   await host.getByLabel('Fermer la partie').click();
   await option(host, 'Multi-joueurs');
   await host.locator('.quiz-player-name').first().fill('Mamie');
@@ -651,7 +675,7 @@ scenario('film: free input accepts the original title', async () => {
 scenario('film: unavailable, and says why, when the playlist is not about films', async () => {
   const page = await hostPage();
   const films = page.waitForResponse((r) => r.url().includes('/api/films'));
-  await loadPlaylist(page, 'Hip-Hop');
+  await loadPlaylist(page, 'Chanson française');
   assert.equal((await films).status(), 200);
   await filmButton(page).getByText('ne viennent pas de films').waitFor();
   assert.equal(await filmButton(page).isDisabled(), true);
@@ -1270,7 +1294,7 @@ scenario('evening: surprise, games follow one another', async () => {
   await host.getByText('Soirée surprise').click();
   const played = [];
   for (let i = 0; i < 3; i++) {
-    const kind = await (await host.waitForFunction(() => (document.querySelector('.pg-screen.pg-bluff') ? 'bluff' : document.querySelector('.pg-screen.pg-who') ? 'who' : document.querySelector('.net-game') ? 'blind' : null), null, { timeout: 45_000 })).jsonValue();
+    const kind = await (await host.waitForFunction(() => (/pg-(bluff|who|draw|number|photo|together)/.exec(document.querySelector('.pg-screen')?.className)?.[1] ?? (document.querySelector('.net-game') ? 'blind' : null)), null, { timeout: 45_000 })).jsonValue();
     played.push(kind);
     if (kind === 'blind') {
       await host.getByText('Révéler la réponse').waitFor({ timeout: 30_000 });
@@ -1284,8 +1308,7 @@ scenario('evening: surprise, games follow one another', async () => {
       await asked.waitFor();
       // Without anybody answering, the host can always move on.
       const skip = host.locator('.pg-controls .pg-btn');
-      for (const stage of kind === 'bluff' ? ['Inventez', 'Laquelle'] : ['Votez']) { await host.locator('.pg-hint', { hasText: stage }).waitFor(); await skip.click(); }
-      await host.getByRole('button', { name: 'Question suivante' }).waitFor();
+      while (await skip.innerText() !== 'Question suivante') { await skip.click(); await sleep(400); }
       await host.getByText('Arrêter là').click();
     }
     await host.getByText('Classement de la soirée').click();
@@ -1293,6 +1316,190 @@ scenario('evening: surprise, games follow one another', async () => {
   }
   assert.equal(new Set(played).size, 3, played.join());
   await host.locator('.pg-board tbody tr').nth(2).waitFor();
+  for (const p of phones) host.problems.push(...p.problems);
+  return host;
+});
+
+const SIZES = [['desktop', 1440, 900], ['tv', 1920, 1080], ['small', 1024, 740], ['phone', 375, 812]];
+async function everySize(host, label) {
+  for (const [name, width, height] of SIZES) {
+    await host.setViewportSize({ width, height });
+    await fits(host, `${label} ${name}`);
+    await shot(host, `${label}-${name}`);
+  }
+  await host.setViewportSize({ width: 1440, height: 900 });
+}
+
+async function openGame(host, phones, id, rounds) {
+  await host.locator(`.pg-tile.pg-${id}`).click();
+  await host.getByRole('button', { name: String(rounds), exact: true }).click();
+  await host.getByText(`Lancer pour ${phones.length} joueurs`).click();
+  for (const p of phones) await p.getByText('Je suis prêt').tap();
+}
+
+scenario('evening: Dessine et devine', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
+  await openGame(host, phones, 'draw', 1);
+  for (let turn = 1; turn <= 3; turn++) {
+    await host.locator('.pg-bar', { hasText: `${turn} / 3` }).waitFor();
+    await host.getByRole('heading', { name: /choisit un mot/ }).waitFor();
+    const name = (await host.locator('.pg-stage h1').innerText()).split(' ')[0];
+    const drawer = phones[['Ana', 'Bob', 'Zoé'].indexOf(name)];
+    const [quick, slow] = phones.filter((p) => p !== drawer);
+    if (turn === 1) await shot(drawer, 'phone-draw-pick');
+    await drawer.locator('.option-btn').nth(turn - 1).tap();
+    await drawer.locator('.pad-canvas').waitFor();
+    const word = await drawer.locator('.party-question').innerText();
+    const box = await drawer.locator('.pad-canvas').boundingBox();
+    const line = async (points) => {
+      await drawer.mouse.move(box.x + points[0][0] * box.width, box.y + points[0][1] * box.height);
+      await drawer.mouse.down();
+      for (const [x, y] of points.slice(1)) await drawer.mouse.move(box.x + x * box.width, box.y + y * box.height, { steps: 8 });
+      await drawer.mouse.up();
+    };
+    const ink = () => host.locator('.pg-canvas').evaluate((c) => {
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 700) n += 1;
+      return n / (c.width * c.height);
+    });
+    await line([[0.2, 0.8], [0.2, 0.4], [0.5, 0.1], [0.8, 0.4], [0.8, 0.8], [0.2, 0.8]]);
+    await drawer.getByRole('button', { name: 'Rouge' }).tap();
+    await drawer.getByRole('button', { name: 'Épais' }).tap();
+    await line([[0.4, 0.75], [0.6, 0.75]]);
+    await sleep(300);
+    const drawn = await ink();
+    assert.ok(drawn > 0.03, `the drawing reaches the big screen (${drawn})`);
+    await drawer.getByRole('button', { name: 'Annuler' }).tap();
+    await sleep(200);
+    assert.ok(await ink() < drawn, 'undone on the big screen too');
+    await slow.locator('#party-guess').fill('zzzz');
+    await slow.getByRole('button', { name: 'Proposer' }).tap();
+    await slow.getByText('« zzzz » : non').waitFor();
+    assert.equal(await slow.inputValue('#party-guess'), '');
+    await host.locator('.pg-tries', { hasText: 'zzzz' }).waitFor();
+    if (turn === 1) {
+      await everySize(host, 'draw');
+      await shot(drawer, 'phone-draw');
+      await shot(slow, 'phone-draw-guess');
+      await fits(drawer, 'pad');
+      await drawer.setViewportSize({ width: 320, height: 568 });
+      await fits(drawer, 'small pad');
+      await shot(drawer, 'phone-draw-320');
+      await drawer.setViewportSize({ width: 375, height: 812 });
+      // Both ends find the drawing again.
+      await host.reload();
+      await host.locator('.pg-canvas').waitFor();
+      await sleep(200);
+      assert.ok(await ink() > 0.02);
+      await drawer.evaluate(() => window.sockets.at(-1).close());
+      await drawer.getByText('Reconnexion').waitFor();
+      await drawer.locator('.pad-canvas').waitFor();
+    }
+    await quick.locator('#party-guess').fill(word.toUpperCase());
+    await quick.getByRole('button', { name: 'Proposer' }).tap();
+    await quick.getByText('Trouvé !').waitFor();
+    await host.locator('.pg-found', { hasText: 'a trouvé' }).waitFor();
+    if (turn === 2) await host.getByRole('button', { name: 'Ne plus attendre' }).click();
+    else {
+      await slow.locator('#party-guess').fill(word);
+      await slow.getByRole('button', { name: 'Proposer' }).tap();
+    }
+    await host.getByRole('heading', { name: word, exact: true }).waitFor();
+    if (turn === 1) { await sleep(900); await shot(host, 'draw-reveal'); await shot(drawer, 'phone-draw-reveal'); }
+    await host.getByRole('button', { name: turn === 3 ? 'Voir le podium' : 'Question suivante' }).click();
+  }
+  await host.getByText('Résultats finaux').waitFor();
+  await host.getByText('Rejouer avec les mêmes joueurs').click();
+  await host.getByText('0 sur 3 prêts').waitFor();
+  for (const p of phones) host.problems.push(...p.problems);
+  return host;
+});
+
+scenario('evening: Le bon chiffre', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
+  await openGame(host, phones, 'number', 5);
+  for (let round = 1; round <= 5; round++) {
+    await host.locator('.pg-bar', { hasText: `${round} / 5` }).waitFor();
+    const text = await host.locator('.pg-stage h1').innerText();
+    const { answer: right } = QUESTIONS.number.find((q) => q.text === text);
+    if (round === 1) {
+      await phones[0].locator('#party-number').fill('beaucoup');
+      await phones[0].getByRole('button', { name: 'Envoyer' }).tap();
+      await phones[0].getByText('Écris un nombre').waitFor();
+      await shot(host, 'number-write');
+      await shot(phones[0], 'phone-number');
+    }
+    for (const [i, p] of phones.entries()) {
+      await p.locator('#party-number').fill(String(right + i * 3).replace('.', ','));
+      await p.getByRole('button', { name: 'Envoyer' }).tap();
+    }
+    await host.locator('.pg-answer').waitFor();
+    assert.match(norm(await host.locator('.pg-guesses li').first().innerText()), /^Ana .*\+1 ?500$/);
+    await phones[0].getByText('pile !').waitFor();
+    if (round === 1) { await sleep(2600); await everySize(host, 'number'); await shot(phones[0], 'phone-number-reveal'); }
+    await host.getByRole('button', { name: round === 5 ? 'Voir le podium' : 'Question suivante' }).click();
+  }
+  await host.getByText('Résultats finaux').waitFor();
+  for (const p of phones) host.problems.push(...p.problems);
+  return host;
+});
+
+scenario('evening: Tous ensemble', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
+  await openGame(host, phones, 'together', 5);
+  for (let round = 1; round <= 5; round++) {
+    await host.locator('.pg-bar', { hasText: `${round} / 5` }).waitFor();
+    const words = round === 1 ? ['une fraise', 'Fraises', 'cerise'] : round === 2 ? ['un', 'deux', 'trois'] : ['pomme', 'Pomme', 'la pomme'];
+    if (round === 1) { await shot(host, 'together-write'); await shot(phones[0], 'phone-together'); }
+    for (const [i, p] of phones.entries()) {
+      await p.locator('#party-answer').fill(words[i]);
+      await p.getByRole('button', { name: 'Envoyer' }).tap();
+    }
+    await host.getByText(round === 1 ? 'pour l’équipe' : round === 2 ? 'Que des idées différentes' : 'Tous ensemble ! +1').waitFor();
+    if (round === 1) { await sleep(2600); await everySize(host, 'together'); await shot(phones[0], 'phone-together-reveal'); }
+    await host.getByRole('button', { name: round === 5 ? 'Voir le podium' : 'Question suivante' }).click();
+  }
+  await host.getByText('Résultat de l’équipe').waitFor();
+  assert.equal(await host.locator('.net-podium').count(), 0);
+  for (const [name, width, height] of SIZES) {
+    await host.setViewportSize({ width, height });
+    assert.ok(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `wide final ${name}`);
+    await shot(host, `together-final-${name}`);
+  }
+  await phones[0].getByText('points ensemble').waitFor();
+  assert.ok(await phones[0].locator('#podium').isHidden());
+  await shot(phones[0], 'phone-together-final');
+  for (const p of phones) host.problems.push(...p.problems);
+  return host;
+});
+
+scenario('evening: Photo mystère', async () => {
+  const { host, phones } = await party(['Ana', 'Bob']);
+  await openGame(host, phones, 'photo', 6);
+  for (let round = 1; round <= 6; round++) {
+    await host.locator('.pg-bar', { hasText: `${round} / 6` }).waitFor();
+    const image = host.locator('.pg-frame img');
+    await host.waitForFunction(() => document.querySelector('.pg-frame img')?.naturalWidth > 0);
+    const src = await image.getAttribute('src');
+    const { truth } = QUESTIONS.photo.find((q) => q.image === src);
+    const scale = () => image.evaluate((i) => new DOMMatrix(getComputedStyle(i).transform).a);
+    const near = await scale();
+    assert.ok(near > 6, `starts close (${near})`);
+    if (round === 1) {
+      await everySize(host, 'photo');
+      await shot(phones[0], 'phone-photo');
+      assert.ok(await scale() < near, 'moves back');
+    }
+    await pick(phones[0], '.option-btn', (t) => t === truth);
+    await pick(phones[1], '.option-btn', (t) => t !== truth);
+    await host.getByText('Trouvé par Ana').waitFor();
+    await phones[0].getByText('Bien vu !').waitFor();
+    assert.equal(await scale(), 1);
+    if (round === 1) { await sleep(700); await shot(host, 'photo-reveal'); await shot(phones[0], 'phone-photo-reveal'); }
+    await host.getByRole('button', { name: round === 6 ? 'Voir le podium' : 'Question suivante' }).click();
+  }
+  await host.getByText('Résultats finaux').waitFor();
   for (const p of phones) host.problems.push(...p.problems);
   return host;
 });

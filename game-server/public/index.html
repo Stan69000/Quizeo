@@ -378,6 +378,19 @@
     /* ── Party games ── */
     #screen-party { overflow-y: auto; color: var(--ink); background: #1fd1c1; }
     #screen-party[data-game="who"] { background: #ff8fb8; }
+    #screen-party[data-game="draw"] { background: #ffa94d; }
+    #screen-party[data-game="number"] { background: #9ddb6a; }
+    #screen-party[data-game="photo"] { background: #a9c1ff; }
+    #screen-party[data-game="together"] { background: #d3b0ff; }
+    .pad { display: flex; flex-direction: column; gap: 12px; }
+    .pad-canvas { align-self: center; width: min(100%, 58vh); aspect-ratio: 1; border-radius: 20px; background: #fff; touch-action: none; }
+    .pad-inks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .pad-ink { min-height: 44px; border: 2px solid var(--ink); border-radius: 14px; color: var(--ink); font: 800 14px var(--font); }
+    .pad-ink[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--ink); }
+    .pad-eraser { grid-column: span 2; }
+    .pad-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pad-tools .small-btn { flex: 1 1 auto; min-height: 44px; }
+    #screen-party .small-btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
     #screen-party .game-round { font-size: 16px; font-weight: 800; color: var(--ink); }
     #screen-party .game-score-badge { background: var(--ink); color: #fff; }
     #screen-party .timer-wrap { flex-shrink: 0; background: rgba(43, 10, 47, 0.25); }
@@ -444,8 +457,8 @@
         <label class="join-label" for="input-name">Ton prénom</label>
         <input id="input-name" class="join-input" type="text"
                maxlength="24" placeholder="Ex : Emma"
-               autocomplete="off" autocorrect="off" autocapitalize="words" />
-        <div id="known-names" class="known-names" role="group" aria-label="Prénoms déjà utilisés sur ce téléphone"></div>
+               autocomplete="given-name" autocorrect="off" autocapitalize="words" />
+        <div id="known-names" class="known-names" role="group" aria-label="Prénoms déjà utilisés"></div>
       </div>
       <label class="keep-row"><input id="input-keep" type="checkbox" /> <span>Garder ma progression d'une partie à l'autre</span></label>
       <button id="btn-join" class="btn-primary party-btn" disabled>Rejoindre</button>
@@ -551,6 +564,7 @@
 <script src="/share.js"></script>
 <script src="/result-image.js"></script>
 <script src="/profile-key.js"></script>
+<script src="/drawing.js"></script>
 <script src="/party.js"></script>
 <script src="/player.js"></script>
 </body>

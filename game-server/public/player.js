@@ -75,7 +75,7 @@ function updateJoinBtn() {
   btnJoin.disabled = inputPin.value.length !== 6 || inputName.value.trim().length < 1;
 }
 
-inputPin.addEventListener('input', updateJoinBtn);
+inputPin.addEventListener('input', () => { updateJoinBtn(); if (inputPin.value.length === 6) loadGuests(); });
 inputName.addEventListener('input', updateJoinBtn);
 inputPin.addEventListener('keydown', e => { if (e.key === 'Enter') inputName.focus(); });
 inputName.addEventListener('keydown', e => { if (e.key === 'Enter' && !btnJoin.disabled) joinRoom(); });
@@ -98,10 +98,21 @@ function rememberName(name) {
   } catch { /* private browsing */ }
 }
 
+/** The big screen knows who came before, even when the code opens in another browser than last time. */
+let guests = [];
+async function loadGuests() {
+  try {
+    const res = await fetch('/api/guests?pin=' + inputPin.value);
+    guests = res.ok ? await res.json() : [];
+  } catch { return; }
+  offerNames();
+}
+
 function offerNames() {
-  const names = knownNames();
-  if (!inputName.value && names[0]) inputName.value = names[0];
-  document.getElementById('known-names').replaceChildren(...(names.length > 1 ? names : []).map(name => {
+  const own = knownNames();
+  const names = [...new Set([...own, ...guests])];
+  if (!inputName.value && own[0]) inputName.value = own[0];
+  document.getElementById('known-names').replaceChildren(...(guests.length || own.length > 1 ? names : []).map(name => {
     const btn = el('button', 'name-btn', name);
     btn.type = 'button';
     btn.addEventListener('click', () => { inputName.value = name; updateJoinBtn(); });
@@ -211,6 +222,9 @@ function handleMessage(msg) {
       break;
     case 'party_refused':
       refuseBluff();
+      break;
+    case 'party_wrong':
+      wrongGuess(msg);
       break;
     case 'party_idea':
       fillIdea(msg);
@@ -662,11 +676,14 @@ function showScoreboard(rankings) {
 
 // ── Final ────────────────────────────────────────────────────────────────────
 
-function showFinal({ rankings, teams, theme }) {
+/** Same words on the big screen, in src/components/network/NetworkFinal.tsx. */
+const teamWord = ({ score, best }) => (score >= best * 0.7 ? 'Vous lisez dans les pensées !' : score >= best * 0.35 ? 'Quelle belle équipe !' : 'Chacun ses idées, et c’est très bien !');
+
+function showFinal({ rankings, teams, theme, together }) {
   const rank = rankings.findIndex(r => r.name === state.name) + 1;
   const mine = rankings[rank - 1];
   if (mine) {
-    state.shareText = 'Quizeo' + (['Le Bluff', 'Qui de nous ?'].includes(theme) ? ', ' + theme : ', blind test') + ' : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
+    state.shareText = 'Quizeo' + (['Le Bluff', 'Qui de nous ?', 'Dessine et devine', 'Le bon chiffre', 'Photo mystère', 'Tous ensemble'].includes(theme) ? ', ' + theme : ', blind test') + ' : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
       + ' avec ' + mine.score.toLocaleString('fr') + ' pts !';
     state.result = {
       headline: mine.name + (rank === 1 ? ' gagne la partie !' : ' termine ' + rank + 'e sur ' + rankings.length),
@@ -674,9 +691,11 @@ function showFinal({ rankings, teams, theme }) {
       players: rankings, me: mine.name, text: state.shareText,
     };
   }
-  setText(document.getElementById('final-place'), mine ? 'Tu termines ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length : '');
-  shareBtn.hidden = !mine;
-  shareImageBtn.hidden = !mine;
+  setText(document.getElementById('final-place'), together ? teamWord(together) + ' ' + together.score.toLocaleString('fr') + ' points ensemble' : mine ? 'Tu termines ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length : '');
+  shareBtn.hidden = !mine || Boolean(together);
+  shareImageBtn.hidden = !mine || Boolean(together);
+  document.getElementById('podium').hidden = Boolean(together);
+  document.getElementById('final-list').hidden = Boolean(together);
   document.getElementById('final-profile').hidden = !(inputKeep.checked && profileKey.get());
   document.getElementById('final-teams').replaceChildren(...teams.filter(t => t.size > 0).map((t, i) => {
     const row = el('div', 'score-row' + (mine?.team === t.id ? ' me' : ''));
@@ -734,4 +753,4 @@ if (/^\d{6}$/.test(linkedPin || '')) {
   inputPin.value = linkedPin;
 }
 offerNames();
-if (linkedPin && !inputName.value) inputName.focus();
+if (inputPin.value) loadGuests();

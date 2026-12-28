@@ -12,7 +12,7 @@ export const THEMES: { label: string; query: string }[] = [
 const QUICK_MUSIC = [
   'hits années 80', 'top france hits', 'disney chansons',
   'pop international hits', 'hits années 90', 'chanson française classique',
-  'bandes originales films', 'hits 2000 2010', 'hip hop rnb french',
+  'bandes originales films', 'hits 2000 2010',
 ];
 
 export const randomMusic = () => QUICK_MUSIC[Math.floor(Math.random() * QUICK_MUSIC.length)];

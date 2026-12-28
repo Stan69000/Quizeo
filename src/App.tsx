@@ -15,7 +15,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { GamesHome } from './components/party/GamesHome';
 import { PartyScreen } from './components/party/PartyScreen';
 import { EveningScreen } from './components/party/EveningScreen';
-import { GAMES, GameId, suggestNext, surpriseEvening } from './components/party/games';
+import { GameId, defaultRounds, suggestNext, surpriseEvening } from './components/party/games';
 import './components/party/party-games.css';
 import { StringLights } from './components/PartyScene';
 import { MainScreen } from './components/MainScreen';
@@ -108,7 +108,7 @@ function App() {
   const launch = (id: GameId) => {
     setQueue((q) => (q[0] === id ? q.slice(1) : q));
     if (id === 'blind') openBlindTest(randomMusic(), true);
-    else send({ type: 'start_party', game: id, rounds: GAMES[id].rounds[1] });
+    else send({ type: 'start_party', game: id, rounds: defaultRounds(id) });
   };
   const startSurprise = () => {
     const [first, ...others] = surpriseEvening(online);

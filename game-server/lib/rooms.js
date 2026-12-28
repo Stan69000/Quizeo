@@ -21,7 +21,7 @@ const crypto = require('crypto');
 const { WebSocket } = require('ws');
 const { createLimiter } = require('./auth');
 const { createJibes } = require('./jibes');
-const { GAMES, PartyGame } = require('./party');
+const { GAMES, createParty } = require('./party');
 const { cleanTrack, text, KINDS } = require('./reports');
 
 const MAX_PLAYERS = 100;
@@ -58,6 +58,8 @@ const QUESTION_KINDS = ['title', 'artist', 'both', 'film', 'decade'];
 const failedJoins = createLimiter(20);
 
 const newToken = () => crypto.randomBytes(16).toString('hex');
+const MAX_GUESTS = 12;
+const cleanName = (value) => String(value ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 24);
 const sameName = (a, b) => a.toLocaleLowerCase('fr') === b.toLocaleLowerCase('fr');
 
 function send(ws, type, payload = {}) {
@@ -92,6 +94,7 @@ class Room {
     this.theme = '';
     this.options = noOptions();
     this.party = null;
+    this.guests = [];
     /** Names of the games played, in order. */
     this.evening = [];
     /** Players whose phone was asleep when a game started: they keep their points. */
@@ -378,7 +381,7 @@ class Room {
     const ranked = this.ranked();
     // A game stopped before its first answer does not count.
     if (this.party ? this.party.revealed : this.lastReveal) this.addToEvening(this.party?.rules.name ?? 'Blind test', ranked);
-    if (ranked.length > 1 && (ranked[0].score > 0 || this.options.lives)) ranked[0].wins += 1;
+    if (!this.party?.team && ranked.length > 1 && (ranked[0].score > 0 || this.options.lives)) ranked[0].wins += 1;
     this.toAll('evening', this.eveningStandings());
     this.toAll('game_ended', this.finalStandings());
     const results = ranked
@@ -388,7 +391,7 @@ class Room {
     this.timer = setTimeout(() => this.destroy(), FINAL_TTL_MS);
   }
 
-  finalStandings() { return { ...this.standings(), theme: this.theme }; }
+  finalStandings() { return { ...this.standings(), theme: this.theme, together: this.party?.team?.() }; }
 
   newGame() {
     if (this.phase !== 'final') return;
@@ -422,7 +425,7 @@ class Room {
     this.playersChanged();
     this.theme = name;
     this.phase = 'party';
-    this.party = new PartyGame(this, kind, rounds, draw);
+    this.party = createParty(this, kind, rounds, draw);
     this.party.start();
   }
 
@@ -448,7 +451,7 @@ class Room {
       });
       send(ws, 'evening', this.eveningStandings());
       if (this.phase === 'reveal') send(ws, 'clock', this.clock());
-      if (this.party && this.phase === 'party') send(ws, 'party', this.party.hostView());
+      if (this.party && this.phase === 'party') this.party.resumeHost();
       this.connected().forEach((p) => this.resume(p));
     } else {
       send(ws, 'room_created', { pin: this.pin, token: this.token, remote_key: this.remoteKey });
@@ -507,6 +510,9 @@ class Room {
         if (this.phase !== 'reveal') return;
         if (this.isLast()) this.end();
         else this.waitForRound(this.round + 1);
+        break;
+      case 'guests':
+        if (Array.isArray(msg.names)) this.guests = msg.names.slice(0, MAX_GUESTS).map(cleanName).filter(Boolean);
         break;
       case 'start_party': this.startParty(msg.game, msg.rounds); break;
       case 'party_next': if (this.phase === 'party') this.party.advance(); break;
@@ -693,7 +699,7 @@ function connectPlayer(ws, params, ip) {
   const room = rooms.get(params.get('pin'));
   if (!room) { failedJoins.hit(ip); return reject(ws, 'ROOM_NOT_FOUND'); }
 
-  const name = (params.get('name') || '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 24);
+  const name = cleanName(params.get('name'));
   if (!name) return reject(ws, 'INVALID_NAME');
 
   const existing = [...room.players.values()].find((p) => sameName(p.name, name));
@@ -721,4 +727,12 @@ function connectPlayer(ws, params, ip) {
   room.attachPlayer(ws, player);
 }
 
-module.exports = { connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount: () => rooms.size, onReport: (handler) => { report = handler; }, onGameOver: (handler) => { gameOver = handler; }, onDraw: (handler) => { draw = handler; } };
+/** First names to offer to a phone that has the code, or null when the code is wrong. */
+function guestNames(pin, ip) {
+  if (failedJoins.blocked(ip)) return null;
+  const room = rooms.get(pin);
+  if (!room) { failedJoins.hit(ip); return null; }
+  return room.guests.filter((name) => ![...room.players.values()].some((p) => sameName(p.name, name)));
+}
+
+module.exports = { guestNames, connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount: () => rooms.size, onReport: (handler) => { report = handler; }, onGameOver: (handler) => { gameOver = handler; }, onDraw: (handler) => { draw = handler; } };

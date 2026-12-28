@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { loadNames, rememberNames } from '../lib/names';
 import {
-  Evening, HostInMessage, HostOutMessage, NetworkClock, NetworkPhase, NetworkOptions, NetworkPlayer, NetworkReveal, NetworkTeam, PartyView,
+  Evening, HostInMessage, HostOutMessage, NetworkClock, NetworkPhase, NetworkOptions, NetworkPlayer, NetworkReveal, NetworkTeam, PartyView, Stroke,
 } from '../types';
 
 export interface NetworkGameState {
@@ -27,6 +28,8 @@ export interface NetworkGameState {
   remoteKey: string;
   remote: boolean;
   party: PartyView | null;
+  /** Drawing in progress in Dessine et devine. */
+  strokes: Stroke[];
   evening: Evening;
   reconnecting: boolean;
   error: string | null;
@@ -55,6 +58,7 @@ const INITIAL_STATE: NetworkGameState = {
   remoteKey: '',
   remote: false,
   party: null,
+  strokes: [],
   evening: { games: [], rankings: [] },
   reconnecting: false,
   error: null,
@@ -111,6 +115,12 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
       return { ...prev, evening: msg };
     case 'party':
       return { ...prev, phase: 'party', party: msg, paused: msg.paused };
+    case 'party_ink': {
+      if (msg.op === 'all') return { ...prev, strokes: msg.strokes };
+      if (msg.op === 'start') return { ...prev, strokes: [...prev.strokes, msg.stroke] };
+      const last = prev.strokes[prev.strokes.length - 1];
+      return last ? { ...prev, strokes: [...prev.strokes.slice(0, -1), { ...last, points: [...last.points, ...msg.points] }] } : prev;
+    }
     case 'game_ended':
       return { ...prev, phase: 'final', players: msg.rankings, teams: msg.teams };
     case 'room_closed':
@@ -173,6 +183,8 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
           room = { pin: msg.pin, token: msg.token };
           if (keep) sessionStorage.setItem(ROOM_KEY, JSON.stringify(room));
         }
+        if (msg.type === 'room_created' || msg.type === 'host_rejoined') ws.send(JSON.stringify({ type: 'guests', names: loadNames() }));
+        if (msg.type === 'players') rememberNames(msg.players.map((p) => p.name));
         if (msg.type === 'host_rejoined' && room) {
           const { pin } = room;
           setState((prev) => ({ ...prev, pin }));
