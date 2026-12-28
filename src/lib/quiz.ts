@@ -115,6 +115,12 @@ export function pickTarget(track: QuizTrack, target: QuizTarget, filmsAvailable:
   return shuffle(choices)[0];
 }
 
+/** Said before a round when the end is near. Same rule in game-server/public/player.js. */
+export function finalStretch(round: number, total: number): string {
+  if (total >= 8 && total - round === 3) return 'Attention, ce sont les 4 dernières chansons !';
+  return total > 1 && round === total ? 'Dernière chanson !' : '';
+}
+
 export const MIN_FILMS = 5;
 
 export function countFilms(tracks: QuizTrack[]): number {

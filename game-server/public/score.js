@@ -41,3 +41,10 @@ if (players.length) {
 const button = byId('share');
 button.hidden = !text;
 button.addEventListener('click', () => shareText(`${text}\n${location.href}`, button));
+
+const imageButton = byId('share-image');
+imageButton.hidden = !text;
+imageButton.addEventListener('click', () => shareResult({
+  headline: players.length ? `Victoire pour ${players[0].name} !` : byId('headline').textContent,
+  detail: players.length ? '' : byId('detail').textContent, players, text,
+}, imageButton));

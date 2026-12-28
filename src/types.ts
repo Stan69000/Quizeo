@@ -121,6 +121,8 @@ export interface NetworkPlayer {
   streak: number;
   rank: number;
   connected: boolean;
+  /** Games won in this room. */
+  wins: number;
   team: number | null;
   /** null when the game is played without lives. */
   lives: number | null;
@@ -148,6 +150,8 @@ export interface NetworkOptions {
 }
 
 export interface NetworkClock {
+  duration_ms: number;
+  remaining_ms: number;
   paused: boolean;
   buzz: { name: string; team: number | null } | null;
 }
@@ -164,12 +168,12 @@ export interface NetworkQuestion extends NetworkClock {
   options: string[];
   round: number;
   total: number;
-  duration_ms: number;
-  remaining_ms: number;
   finale: boolean;
 }
 
 export interface NetworkReveal {
+  /** Teasing line about this round. */
+  jibe: string | null;
   correct_index: number;
   deltas: ScoreDelta[];
   /** Eliminated in this round. */
@@ -196,11 +200,14 @@ export type HostOutMessage =
   | { type: 'adjust_score'; name: string; delta: number }
   | { type: 'next_round' }
   | { type: 'end_game' }
+  /** Back to the lobby after the podium, with the same code and players. */
+  | { type: 'new_game' }
   | { type: 'close_room' }
   | { type: 'kick_player'; name: string };
 
 /** Messages from the game server to the host. */
 export type HostInMessage =
+  | { type: 'lobby' }
   | { type: 'room_created'; pin: string; token: string; remote_key: string }
   | {
       type: 'host_rejoined'; phase: NetworkPhase; round: number; total: number;
@@ -214,7 +221,7 @@ export type HostInMessage =
   | ({ type: 'round_started' } & NetworkQuestion)
   | ({ type: 'clock' } & NetworkClock)
   | { type: 'remote'; connected: boolean }
-  | { type: 'answer_count'; answered: number; total: number }
+  | { type: 'answer_count'; answered: number; names: string[] }
   | ({ type: 'answer_revealed' } & NetworkReveal)
   | { type: 'game_ended'; rankings: NetworkPlayer[]; teams: NetworkTeam[] }
   | { type: 'room_closed' }

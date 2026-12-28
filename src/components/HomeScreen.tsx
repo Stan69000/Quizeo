@@ -3,6 +3,8 @@ import { getVersion } from '@tauri-apps/api/app';
 import { AppConfig } from '../types';
 import { Confetti, Crowd, Record, StringLights } from './PartyScene';
 import './HomeScreen.css';
+import { MusicButton } from './MusicButton';
+import { useMenuMusic } from '../lib/menuMusic';
 import { getReports, getWebConfig, isWeb } from '../lib/platform';
 
 interface HomeScreenProps {
@@ -45,6 +47,7 @@ const QUICK_MUSIC = [
 ];
 
 export function HomeScreen({ onOpenDownload, onOpenQuiz, onOpenCinema, onSettingsClick, onToggleTheme, onOpenReports, onOpenPlayers }: HomeScreenProps) {
+  useMenuMusic();
   const [appVersion, setAppVersion] = useState('');
   const [reportCount, setReportCount] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(0);
@@ -87,6 +90,7 @@ export function HomeScreen({ onOpenDownload, onOpenQuiz, onOpenCinema, onSetting
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
           </button>}
+          <MusicButton className="qz-reports-btn" />
           {isWeb && <button className="qz-reports-btn" onClick={onOpenPlayers}>Joueurs</button>}
           {isWeb && (
             <button className="qz-reports-btn" onClick={onOpenReports}>

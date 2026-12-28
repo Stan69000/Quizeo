@@ -1,6 +1,7 @@
 /** Progress of the players who chose to keep it. Web only. */
 
 import { useEffect, useState } from 'react';
+import { useMenuMusic } from '../lib/menuMusic';
 import { PlayerProfile, deleteProfile, getProfiles } from '../lib/platform';
 
 const KIND_LABEL: Record<string, string> = {
@@ -39,6 +40,7 @@ function PlayerCard({ player, onDelete }: { player: PlayerProfile; onDelete: () 
 }
 
 export function PlayersScreen({ onExit }: { onExit: () => void }) {
+  useMenuMusic();
   const [players, setPlayers] = useState<PlayerProfile[] | null>(null);
   const [error, setError] = useState('');
   const run = (request: Promise<PlayerProfile[]>) => {

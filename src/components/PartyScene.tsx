@@ -49,6 +49,18 @@ export function Confetti() {
   );
 }
 
+/** Concert behind the online game: spotlights, crowd and, once the answer is out, the cover. */
+export function Concert({ round, cover, dancing }: { round: number; cover?: string | null; dancing: boolean }) {
+  const light = (i: number) => ({ '--light': COLORS[(round + i) % COLORS.length] }) as CSSProperties;
+  return (
+    <div className={`party-concert${dancing ? ' is-dancing' : ''}`} aria-hidden="true">
+      {cover && <img key={cover} src={cover} alt="" />}
+      {[0, 1, 2, 3].map((i) => <i key={i} style={light(i)} />)}
+      <Crowd />
+    </div>
+  );
+}
+
 export function Record() {
   return (
     <div className="party-record" aria-hidden="true">
