@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { loadNames, rememberNames } from '../lib/names';
 import {
-  Evening, HostInMessage, HostOutMessage, NetworkClock, NetworkPhase, NetworkOptions, NetworkPlayer, NetworkReveal, NetworkTeam, PartyView,
+  Evening, HostInMessage, HostOutMessage, NetworkClock, NetworkPhase, NetworkOptions, NetworkPlayer, NetworkReveal, NetworkTeam, PartyView, Stroke, Creature,
 } from '../types';
 
 export interface NetworkGameState {
@@ -27,6 +28,14 @@ export interface NetworkGameState {
   remoteKey: string;
   remote: boolean;
   party: PartyView | null;
+  /** Drawing in progress in Dessine et devine. */
+  strokes: Stroke[];
+  /** Le grand écran vivant. */
+  creatures: Creature[];
+  /** L'orchestre: when the stage ends, on this page's clock, and how long the server took to say so. */
+  sync: { end: number; trip: number } | null;
+  /** When each note was played, for each musician. */
+  hits: Record<string, Record<number, number>>;
   evening: Evening;
   reconnecting: boolean;
   error: string | null;
@@ -55,6 +64,10 @@ const INITIAL_STATE: NetworkGameState = {
   remoteKey: '',
   remote: false,
   party: null,
+  strokes: [],
+  creatures: [],
+  sync: null,
+  hits: {},
   evening: { games: [], rankings: [] },
   reconnecting: false,
   error: null,
@@ -109,8 +122,31 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
       return { ...prev, phase: 'reveal', paused: false, buzz: null, reveal: msg, players: msg.rankings, teams: msg.teams };
     case 'evening':
       return { ...prev, evening: msg };
-    case 'party':
-      return { ...prev, phase: 'party', party: msg, paused: msg.paused };
+    case 'party': {
+      const sameStage = prev.party?.stage === msg.stage && prev.party.round === msg.round && prev.party.paused === msg.paused;
+      return {
+        ...prev, phase: 'party', party: msg, paused: msg.paused,
+        sync: sameStage && prev.sync ? prev.sync : { end: performance.now() + msg.remaining_ms, trip: Infinity },
+        hits: msg.stage === 'play' ? prev.hits : {},
+      };
+    }
+    case 'party_creature':
+      if (msg.op === 'all') return { ...prev, creatures: msg.creatures };
+      if (msg.op === 'add') return { ...prev, creatures: [...prev.creatures, msg.creature] };
+      return { ...prev, creatures: prev.creatures.map((c) => (c.name === msg.name ? { ...c, pokes: (c.pokes ?? 0) + 1 } : c)) };
+    case 'party_clock': {
+      const now = performance.now();
+      const trip = now - msg.at;
+      return prev.sync && trip < prev.sync.trip ? { ...prev, sync: { end: now + msg.left - trip / 2, trip } } : prev;
+    }
+    case 'party_hit':
+      return { ...prev, hits: { ...prev.hits, [msg.name]: { ...prev.hits[msg.name], [msg.note]: performance.now() } } };
+    case 'party_ink': {
+      if (msg.op === 'all') return { ...prev, strokes: msg.strokes };
+      if (msg.op === 'start') return { ...prev, strokes: [...prev.strokes, msg.stroke] };
+      const last = prev.strokes[prev.strokes.length - 1];
+      return last ? { ...prev, strokes: [...prev.strokes.slice(0, -1), { ...last, points: [...last.points, ...msg.points] }] } : prev;
+    }
     case 'game_ended':
       return { ...prev, phase: 'final', players: msg.rankings, teams: msg.teams };
     case 'room_closed':
@@ -173,6 +209,8 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
           room = { pin: msg.pin, token: msg.token };
           if (keep) sessionStorage.setItem(ROOM_KEY, JSON.stringify(room));
         }
+        if (msg.type === 'room_created' || msg.type === 'host_rejoined') ws.send(JSON.stringify({ type: 'guests', names: loadNames() }));
+        if (msg.type === 'players') rememberNames(msg.players.map((p) => p.name));
         if (msg.type === 'host_rejoined' && room) {
           const { pin } = room;
           setState((prev) => ({ ...prev, pin }));

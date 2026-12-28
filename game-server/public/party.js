@@ -1,8 +1,15 @@
-/** Le Bluff and Qui de nous ? on the phone, and this player's evening. Loaded before player.js, whose `state` and helpers it uses once running. */
+/** The party games on the phone, and this player's evening. Loaded before player.js, whose `state` and helpers it uses once running. */
 
 const partyBox = document.getElementById('party');
 const PARTY_RULES = {
   bluff: ['Une question insolite s’affiche.', 'Invente une fausse réponse crédible.', 'Trouve la vraie, et marque aussi si on croit la tienne.'],
+  draw: ['Chacun son tour, choisis un mot et dessine-le ici.', 'Les autres tapent ce qu’ils voient sur le grand écran.', 'Plus on trouve vite, plus on marque.'],
+  number: ['Une question dont la réponse est un nombre s’affiche.', 'Tape ton estimation en secret.', 'Les plus proches marquent.'],
+  together: ['Une question toute simple s’affiche.', 'Écris la réponse que les autres vont écrire aussi, sans parler.', 'Plus vous êtes d’accord, plus l’équipe marque. Personne ne perd.'],
+  chain: ['Écris une phrase drôle.', 'Quelqu’un la dessine, un autre décrit le dessin, et ainsi de suite.', 'À la fin, le grand écran raconte ce que les phrases sont devenues.'],
+  world: ['Dessine une créature ici.', 'Envoie-la : elle prend vie sur le grand écran.', 'Fais-la bouger, puis dessine la suivante.'],
+  band: ['Ton téléphone devient un instrument : monte le son.', 'Touche le gros bouton quand une note arrive sur la ligne.', 'Plus vous jouez ensemble, plus l’orchestre marque.'],
+  photo: ['Une photo s’affiche de beaucoup trop près sur le grand écran.', 'Elle recule peu à peu : choisis ta réponse ici.', 'Une seule chance, et plus tu es rapide, plus tu marques.'],
   who: ['Une question s’affiche sur ton téléphone.', 'Vote en secret pour quelqu’un, même pour toi.', 'Tu marques si tu as voté comme le plus grand nombre.'],
 };
 const partyState = { draft: '', round: 0, raf: null, error: '', stage: '' };
@@ -33,23 +40,43 @@ function partyTimer(msg) {
   return wrap;
 }
 
-function bluffForm(msg) {
+/** One field and one button: what the player types goes to `onSend`. */
+function partyField(msg, { id, label: text, button, onSend, ...options }) {
   const form = el('form', 'party-form');
-  const label = el('label', '', 'Ta fausse réponse');
+  const label = el('label', '', text);
   const input = el('input', 'join-input');
-  label.htmlFor = input.id = 'party-bluff';
-  Object.assign(input, { type: 'text', maxLength: 40, autocomplete: 'off', value: partyState.draft, disabled: msg.paused });
+  label.htmlFor = input.id = id;
+  Object.assign(input, { type: 'text', maxLength: 40, autocomplete: 'off', value: partyState.draft, disabled: msg.paused, ...options });
   const error = el('p', 'join-error', partyState.error);
   error.id = 'party-error';
   error.setAttribute('role', 'alert');
-  const send = el('button', 'btn-primary party-btn', 'Envoyer');
+  const send = el('button', 'btn-primary party-btn', button);
   const sync = () => { send.disabled = msg.paused || !input.value.trim(); };
   input.addEventListener('input', () => { partyState.draft = input.value; setText(error, ''); partyState.error = ''; sync(); });
-  form.addEventListener('submit', (e) => { e.preventDefault(); if (!send.disabled) wsSend('party_bluff', { text: input.value }); });
+  form.addEventListener('submit', (e) => { e.preventDefault(); if (!send.disabled) onSend(input.value); });
+  sync();
+  form.append(label, input, error, send);
+  return form;
+}
+
+const numberForm = (msg) => partyField(msg, {
+  id: 'party-number', label: msg.unit ? 'Ton nombre (' + msg.unit + ')' : 'Ton nombre', button: 'Envoyer', inputMode: 'decimal', maxLength: 16,
+  onSend: (text) => { if (/\d/.test(text)) wsSend('party_number', { text }); else partyError('Écris un nombre, avec des chiffres.'); },
+});
+
+const togetherForm = (msg) => partyField(msg, {
+  id: 'party-answer', label: 'La réponse que les autres vont écrire', button: 'Envoyer', onSend: (text) => wsSend('party_answer', { text }),
+});
+
+const guessForm = (msg) => partyField(msg, {
+  id: 'party-guess', label: 'Qu’est-ce que c’est ?', button: 'Proposer', enterKeyHint: 'send', onSend: (text) => wsSend('party_guess', { text }),
+});
+
+function bluffForm(msg) {
+  const form = partyField(msg, { id: 'party-bluff', label: 'Ta fausse réponse', button: 'Envoyer', onSend: (text) => wsSend('party_bluff', { text }) });
   const idea = partyButton('small-btn', 'Donne-moi une idée', () => wsSend('party_idea'));
   idea.disabled = msg.paused;
-  sync();
-  form.append(label, input, error, send, idea);
+  form.append(idea);
   return form;
 }
 
@@ -70,7 +97,39 @@ function partyChoices(msg) {
   return grid;
 }
 
-const revealDelay = (msg) => (msg.game === 'bluff' ? msg.options.length : 1) * 450;
+const UNSCORED = ['chain', 'world'];
+
+const revealDelay = (msg) => (msg.game === 'bluff' ? msg.options.length : msg.game === 'number' ? Math.min(6, msg.guesses.length) : msg.game === 'together' ? Math.min(11, msg.options.length) : 1) * 450;
+
+/** Title and lines of the reveal, for each game. */
+const REVEAL = {
+  draw(msg) {
+    const lines = [];
+    if (msg.drawing) lines.push(msg.finders.length ? listNames(msg.finders) + (msg.finders.length > 1 ? ' ont' : ' a') + ' trouvé ton dessin' : 'Personne n’a trouvé ton dessin');
+    else if (msg.playing) lines.push(msg.found ? 'Tu as trouvé !' : 'Pas trouvé cette fois');
+    return [msg.question, lines];
+  },
+  number(msg) {
+    const show = (n) => (msg.year ? String(n) : n.toLocaleString('fr'));
+    const lines = msg.guess === null ? [] : ['Tu as dit ' + show(msg.guess) + (msg.guess === msg.answer ? ' : pile !' : '')];
+    if (msg.fact) lines.push(msg.fact);
+    return [show(msg.answer) + ' ' + msg.unit, lines];
+  },
+  together(msg) {
+    const [first] = msg.options;
+    if (!first) return ['Pas de réponse cette fois', []];
+    if (!msg.won) return ['Que des idées différentes !', ['On retente à la prochaine']];
+    const all = msg.options.length === 1;
+    return [all ? 'Tous ensemble !' : first.votes + ' d’accord', msg.options.filter(o => o.chosen).map(o => '« ' + o.text + ' » : ' + (o.voters.length > 6 ? o.voters.length + ' joueurs' : listNames(o.voters)))];
+  },
+  chain: () => ['À vous de voir !', ['Vos histoires passent sur le grand écran.']],
+  world: (msg) => ['Bravo !', [msg.sent ? 'Tes créatures sont sur le grand écran.' : 'Regarde le grand écran.']],
+  band: (msg) => [msg.won > 700 ? 'Quel concert !' : 'Bien joué !', msg.instrument ? ['Tu as joué ' + msg.hits.length + (msg.hits.length > 1 ? ' notes' : ' note') + ' sur ' + msg.notes.length] : []],
+  photo(msg) {
+    const truth = msg.options.findIndex(o => o.truth);
+    return [msg.options[truth].text, msg.playing ? [msg.vote === truth ? 'Bien vu !' : msg.vote === null ? 'Pas de réponse' : 'Raté…'] : []];
+  },
+};
 
 function partyReveal(msg) {
   const box = el('div', 'party-result');
@@ -78,7 +137,11 @@ function partyReveal(msg) {
   box.style.animationDelay = revealDelay(msg) + 'ms';
   const lines = [];
   let title;
-  if (msg.game === 'bluff') {
+  if (REVEAL[msg.game]) {
+    const [heading, details] = REVEAL[msg.game](msg);
+    title = heading;
+    lines.push(...details);
+  } else if (msg.game === 'bluff') {
     const truth = msg.options.find(o => o.truth);
     const found = truth.voters.includes(state.name);
     title = !msg.playing ? 'La réponse' : found ? 'Bien vu !' : 'Raté…';
@@ -92,44 +155,101 @@ function partyReveal(msg) {
     if (msg.playing && msg.gain) lines.push('Tu as voté comme le plus grand nombre.');
   }
   box.append(el('h2', 'party-title2', title));
-  if (msg.playing) box.append(el('p', 'party-gain', '+' + msg.gain.toLocaleString('fr')));
+  if (msg.playing && !UNSCORED.includes(msg.game)) box.append(el('p', 'party-gain', '+' + msg.gain.toLocaleString('fr')));
   box.append(...lines.map(l => el('p', '', l)));
   return box;
 }
 
+function drawParts(msg) {
+  const title = (text) => el('h1', 'party-question', text);
+  if (!msg.playing) return [title(msg.drawer + ' dessine'), el('p', 'party-note', 'Le jeu est complet : regarde le grand écran.')];
+  if (msg.drawing && msg.stage === 'pick') {
+    const grid = el('div', 'party-choices');
+    grid.append(...msg.words.map((word, i) => {
+      const btn = partyButton('option-btn', word, () => {
+        grid.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        wsSend('party_word', { choice: i });
+      });
+      btn.disabled = msg.paused;
+      return btn;
+    }));
+    return [title('À toi de dessiner\u00a0! Choisis un mot'), grid];
+  }
+  if (msg.drawing) return [title(msg.question), drawingPad(msg.strokes, msg.paused)];
+  if (msg.stage === 'pick') return [title(msg.drawer + ' choisit un mot'), el('p', 'party-note', 'Prépare-toi à deviner')];
+  return [title(msg.drawer + ' dessine'), msg.found ? el('p', 'party-note', 'Trouvé ! On attend les autres') : guessForm(msg)];
+}
+
+function chainParts(msg) {
+  const title = (text) => el('h1', 'party-question', text);
+  if (!msg.task) return [title('Les autres sont en pleine histoire'), el('p', 'party-note', 'Regarde le grand écran, tu joueras à la prochaine partie.')];
+  if (msg.done) return [title('C’est envoyé'), el('p', 'party-note', 'On attend les autres')];
+  if (msg.task === 'draw') return [title(msg.question), drawingPad(msg.strokes, msg.paused, { text: 'J’ai fini', onClick: () => wsSend('party_done') })];
+  const describe = msg.task === 'describe';
+  const form = partyField(msg, {
+    id: 'party-phrase', label: describe ? 'Décris ce dessin en une phrase' : 'Une phrase drôle, facile à dessiner', button: 'Envoyer', maxLength: 70, onSend: (text) => wsSend('party_phrase', { text }),
+  });
+  if (describe) return [title('Que vois-tu ?'), drawingView(msg.seen), form];
+  const idea = partyButton('small-btn', 'Donne-moi une idée', () => wsSend('party_idea'));
+  idea.disabled = msg.paused;
+  form.append(idea);
+  return [title('Commence une histoire'), form];
+}
+
+function worldParts(msg) {
+  const parts = [el('h1', 'party-question', msg.full ? 'Tu as tout envoyé' : msg.question)];
+  const mine = [];
+  if (msg.sent) {
+    const poke = partyButton('small-btn', msg.sent > 1 ? 'Faire bouger mes ' + msg.sent + ' créatures' : 'Faire bouger ma créature', () => wsSend('party_poke'));
+    poke.disabled = msg.paused;
+    mine.push(poke);
+  }
+  if (msg.full) return [...parts, ...mine, el('p', 'party-note', 'Bravo ! Regarde-les vivre sur le grand écran.')];
+  return [...parts, el('p', 'party-hint', msg.tip), drawingPad(msg.strokes, msg.paused, { text: 'Lui donner vie', onClick: () => wsSend('party_done') }), ...mine];
+}
+
+const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts };
+
 function renderParty(msg) {
   cancelAnimationFrame(partyState.raf);
-  if (partyState.round !== msg.round) Object.assign(partyState, { round: msg.round, draft: '', error: '' });
+  const turn = msg.round + '-' + (msg.step ?? 0);
+  if (partyState.round !== turn) Object.assign(partyState, { round: turn, draft: '', error: '' });
   // Whoever is typing must not lose the keyboard when the screen is drawn again.
-  const typing = document.activeElement?.id === 'party-bluff';
-  const step = msg.round + msg.stage;
+  const typing = document.activeElement?.id.startsWith('party-') && document.activeElement.id;
+  const step = turn + msg.stage;
   state.score = msg.score;
   const screen = document.getElementById('screen-party');
   screen.dataset.game = msg.game;
-  const answered = msg.stage === 'write' ? msg.bluff !== null : msg.vote !== null;
+  const answered = msg.game === 'together' ? msg.answer !== null : msg.game === 'number' ? msg.guess !== null : msg.stage === 'write' ? msg.bluff !== null : msg.vote !== null;
 
   const head = el('div', 'game-header');
   head.append(el('div', 'game-round', msg.name + (msg.round ? ' · ' + msg.round + ' / ' + msg.total : '')), el('div', 'game-score-badge', points(msg.score)));
+  head.lastChild.hidden = UNSCORED.includes(msg.game);
   const parts = [head, partyTimer(msg)];
 
   if (msg.stage === 'intro') {
     const rules = el('ol', 'party-rules');
     rules.append(...PARTY_RULES[msg.game].map(r => el('li', '', r)));
     parts.push(el('h1', 'party-name', msg.name), rules);
-    if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => wsSend('party_ready')));
+    if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => { if (msg.game === 'band') wakeSound(); wsSend('party_ready'); }));
+  } else if (PARTS[msg.game] && msg.stage !== 'reveal') {
+    if (!msg.playing && msg.game !== 'draw') parts.push(el('h1', 'party-question', msg.name), el('p', 'party-note', 'Le jeu est complet : regarde le grand écran.'));
+    else parts.push(...PARTS[msg.game](msg));
   } else {
-    parts.push(el('h1', 'party-question', msg.question));
+    if (msg.stage !== 'reveal' || !PARTS[msg.game]) parts.push(el('h1', 'party-question', msg.question));
     if (msg.stage === 'reveal') parts.push(partyReveal(msg));
     else if (!msg.playing) parts.push(el('p', 'party-note', 'Le jeu est complet : regarde le grand écran.'));
+    else if (msg.game === 'together') parts.push(answered ? el('p', 'party-note', '« ' + msg.answer + ' » : on attend les autres') : togetherForm(msg));
+    else if (msg.game === 'number') parts.push(answered ? el('p', 'party-note', 'C’est noté, on attend les autres') : numberForm(msg));
     else if (msg.stage === 'write') parts.push(answered ? el('p', 'party-note', '« ' + msg.bluff + ' » : bien joué, on attend les autres') : bluffForm(msg));
     else {
-      parts.push(el('p', 'party-hint', answered ? 'C’est noté, on attend les autres' : msg.game === 'who' ? 'Ton vote reste secret' : 'Laquelle est la vraie ?'), partyChoices(msg));
+      parts.push(el('p', 'party-hint', answered ? 'C’est noté, on attend les autres' : msg.game === 'who' ? 'Ton vote reste secret' : msg.game === 'photo' ? 'Une seule chance' : 'Laquelle est la vraie ?'), partyChoices(msg));
     }
   }
   if (msg.paused) parts.splice(2, 0, el('p', 'party-note', 'Pause'));
   partyBox.replaceChildren(...parts);
   document.getElementById('party-reactions').hidden = msg.stage !== 'reveal';
-  if (typing) document.getElementById('party-bluff')?.focus();
+  if (typing) document.getElementById(typing)?.focus();
   if (step !== partyState.stage) {
     partyState.stage = step;
     screen.scrollTop = 0;
@@ -139,15 +259,30 @@ function renderParty(msg) {
   showScreen('party');
 }
 
-function refuseBluff() {
-  partyState.error = 'C’est la vraie réponse, ou presque ! Invente autre chose.';
+function partyError(text) {
+  partyState.error = text;
   const error = document.getElementById('party-error');
-  if (error) setText(error, partyState.error);
+  if (error) setText(error, text);
+}
+
+function wrongGuess({ text, close }) {
+  const input = document.getElementById('party-guess');
+  if (!input) return;
+  // Unless the next guess is already being typed.
+  if (input.value.trim() === text) {
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+  }
+  partyError(close ? '« ' + text + ' » : tu chauffes !' : '« ' + text + ' » : non');
+}
+
+function refuseBluff() {
+  partyError('C’est la vraie réponse, ou presque ! Invente autre chose.');
   document.getElementById('party-bluff')?.select();
 }
 
 function fillIdea({ text }) {
-  const input = document.getElementById('party-bluff');
+  const input = document.getElementById('party-bluff') ?? document.getElementById('party-phrase');
   if (!input || !text) return;
   input.value = text;
   input.dispatchEvent(new Event('input'));

@@ -6,6 +6,7 @@
  * duration and pre-round countdown.
  */
 
+import { loadNames, rememberNames } from '../lib/names';
 import { playBuzzSound } from '../lib/sound';
 import { useEffect, useMemo, useRef, useState, useCallback, CSSProperties } from 'react';
 import { FilmMatch, QuizTrack, QuizSettings, QuizMode, QuizTarget, QuizDifficulty, PlaylistSearchResult, AudioFileInfo } from '../types';
@@ -47,7 +48,6 @@ const SUGGESTIONS = [
   { emoji: '🦸', label: 'Dessins animés',     query: 'génériques dessins animés' },
   { emoji: '🍥', label: 'Animés japonais',    query: 'anime openings' },
   { emoji: '🌍', label: 'Pop International', query: 'pop international hits' },
-  { emoji: '🎧', label: 'Hip-Hop / R&B',    query: 'hip hop rnb french' },
 ];
 
 const JUKEBOX_AUTOADVANCE = 6; // seconds before auto-next in jukebox mode
@@ -119,22 +119,6 @@ function formatChronoTime(seconds: number): string {
 }
 
 /** First names used on this device, latest first. */
-const NAMES_KEY = 'quizeo-player-names';
-const NAMES_MAX = 20;
-
-function loadNames(): string[] {
-  try {
-    const names = JSON.parse(localStorage.getItem(NAMES_KEY) ?? '[]');
-    return Array.isArray(names) ? names.filter((n) => typeof n === 'string') : [];
-  } catch { return []; }
-}
-
-function rememberNames(players: string[]): string[] {
-  const names = players.map((p) => p.trim()).filter((p) => p && !/^Joueur \d+$/.test(p));
-  const all = [...new Set([...names, ...loadNames()])].slice(0, NAMES_MAX);
-  try { localStorage.setItem(NAMES_KEY, JSON.stringify(all)); } catch { /* private browsing */ }
-  return all;
-}
 
 const HISTORY_KEY = 'quizeo-quiz-history';
 const HISTORY_MAX = 20;
@@ -1125,7 +1109,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
                 <input
                   className="input quiz-url-input"
                   type="text"
-                  placeholder="Années 80, Disney, rap français..."
+                  placeholder="Années 80, Disney, chanson française..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   autoFocus

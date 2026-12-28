@@ -7,7 +7,7 @@ RUN npm ci --ignore-scripts
 COPY index.html tsconfig.json tsconfig.node.json vite.config.ts ./
 COPY src ./src
 COPY game-server/public/fonts ./game-server/public/fonts
-COPY game-server/public/result-image.js ./game-server/public/
+COPY game-server/public/result-image.js game-server/public/instruments.js ./game-server/public/
 RUN npm run build
 
 FROM node:22-alpine

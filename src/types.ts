@@ -185,12 +185,12 @@ export interface NetworkReveal {
   teams: NetworkTeam[];
 }
 
-export type PartyGameId = 'bluff' | 'who';
+export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band';
 
 export interface PartyOption {
   text: string;
   votes?: number;
-  /** Le Bluff, once revealed. */
+  /** Le Bluff and Photo mystère, once revealed. */
   truth?: boolean;
   authors?: string[];
   voters?: string[];
@@ -202,9 +202,11 @@ export interface PartyOption {
 export interface PartyView {
   game: PartyGameId;
   name: string;
-  stage: 'intro' | 'write' | 'vote' | 'reveal';
+  stage: 'intro' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal';
   round: number;
   total: number;
+  /** As chosen by the host, to play again. */
+  rounds: number;
   question: string;
   duration_ms: number;
   remaining_ms: number;
@@ -214,7 +216,46 @@ export interface PartyView {
   options: PartyOption[];
   fact: string | null;
   last: boolean;
+  /** Dessine et devine. */
+  drawer?: string;
+  hint?: string;
+  finders?: string[];
+  /** Le bon chiffre: closest first, once revealed. */
+  unit?: string;
+  answer?: number;
+  year?: boolean;
+  guesses?: { name: string; text?: string; guess?: number; gain?: number }[];
+  /** Photo mystère. `focus`: where the close-up starts, in percent. */
+  photo?: { image: string; focus: [number, number]; credit: string | null } | null;
+  preload?: string | null;
+  /** Tous ensemble: the team's score, the best possible so far, and what this round gave. */
+  together?: { score: number; best: number };
+  won?: number;
+  /** Le téléphone dessiné: steps of the writing, then stories told one by one. */
+  step?: number;
+  steps?: number;
+  told?: number;
+  stories?: number;
+  pages?: StoryPage[];
+  /** Le grand écran vivant. */
+  place?: 'sea' | 'forest' | 'space' | null;
+  /** L'orchestre. `lead`, `length` and notes are in beats. */
+  bpm?: number;
+  lead?: number;
+  length?: number;
+  parts?: Record<string, BandNote[]>;
+  musicians?: { name: string; instrument: string }[];
 }
+
+/** Points are x, y, x, y… on a square of 1000 by 1000. */
+export interface StoryPage { name: string; text?: string; strokes?: Stroke[] }
+
+/** `pokes`: how many times its author made it jump. */
+export interface Creature { id: number; name: string; strokes: Stroke[]; pokes?: number }
+
+export interface BandNote { at: number; keys: number[]; beats: number }
+
+export interface Stroke { color: number; size: number; points: number[] }
 
 export interface EveningRow { name: string; rank: number; total: number; points: number[] }
 export interface Evening { games: string[]; rankings: EveningRow[] }
@@ -234,8 +275,11 @@ export type HostOutMessage =
   | { type: 'judge'; correct: boolean; show_answer?: boolean }
   | { type: 'adjust_score'; name: string; delta: number }
   | { type: 'next_round' }
+  /** First names of the previous evenings, offered to the phones that scan the code. */
+  | { type: 'guests'; names: string[] }
   | { type: 'start_party'; game: PartyGameId; rounds: number }
   | { type: 'party_next' }
+  | { type: 'party_clock'; at: number }
   | { type: 'end_game' }
   /** Back to the lobby after the podium, with the same code and players. */
   | { type: 'new_game' }
@@ -263,5 +307,13 @@ export type HostInMessage =
   | { type: 'game_ended'; rankings: NetworkPlayer[]; teams: NetworkTeam[] }
   | ({ type: 'evening' } & Evening)
   | ({ type: 'party' } & PartyView)
+  | { type: 'party_ink'; op: 'all'; strokes: Stroke[] }
+  | { type: 'party_ink'; op: 'start'; stroke: Stroke }
+  | { type: 'party_ink'; op: 'more'; points: number[] }
+  | { type: 'party_creature'; op: 'all'; creatures: Creature[] }
+  | { type: 'party_creature'; op: 'add'; creature: Creature }
+  | { type: 'party_creature'; op: 'poke'; name: string }
+  | { type: 'party_clock'; at: number; left: number }
+  | { type: 'party_hit'; name: string; note: number; perfect: boolean }
   | { type: 'room_closed' }
   | { type: 'error'; code: string };

@@ -122,7 +122,7 @@
       });
     }
     const today = new Date().toLocaleDateString('fr', { day: 'numeric', month: 'long', year: 'numeric' });
-    write(ctx, `Blind test · ${today}`, W / 2, H - 40, { size: 32, font: BODY, weight: 700 });
+    write(ctx, `Quizeo · ${today}`, W / 2, H - 40, { size: 32, font: BODY, weight: 700 });
     return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('empty picture'))), 'image/png'));
   }
 

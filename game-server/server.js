@@ -34,7 +34,7 @@ const { createProfiles } = require('./lib/profiles');
 const { createOidc, LoginError } = require('./lib/oidc');
 const { createDecks } = require('./lib/questions');
 const { createReports } = require('./lib/reports');
-const { connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount, onReport, onGameOver, onDraw } = require('./lib/rooms');
+const { connectHost, guestNames, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount, onReport, onGameOver, onDraw } = require('./lib/rooms');
 
 const PORT = Number(process.env.PORT) || 3010;
 const HOST_CODE = process.env.HOST_CODE || '';
@@ -93,7 +93,7 @@ const MIME = {
 const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
-    "img-src 'self' data: https://*.dzcdn.net https://api.deezer.com",
+    "img-src 'self' data: https://*.dzcdn.net https://api.deezer.com https://thumb.wikimedia.org https://upload.wikimedia.org",
     "media-src 'self' https://*.dzcdn.net",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
@@ -220,6 +220,10 @@ async function api(req, res, url) {
   if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
   if (route === 'config') {
     return json(res, 200, { authenticated: auth.isHost(req), sso: Boolean(oidc), joinUrl: joinUrl(req), maxPlayers: MAX_PLAYERS });
+  }
+  if (route === 'guests') {
+    const names = guestNames(url.searchParams.get('pin'), clientIp(req));
+    return names ? json(res, 200, names) : json(res, 404, { error: 'Not found' });
   }
   if (!auth.isHost(req)) return json(res, 401, { error: 'Code hôte requis.' });
 

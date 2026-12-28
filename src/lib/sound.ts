@@ -1,7 +1,7 @@
 // Single shared AudioContext — avoids WebKit's ~6-instance hard limit which
 // causes the audio element to stop working after many buzz sounds.
 let _sharedAudioCtx: AudioContext | null = null;
-function getAudioCtx(): AudioContext {
+export function getAudioCtx(): AudioContext {
   if (!_sharedAudioCtx || _sharedAudioCtx.state === 'closed') {
     _sharedAudioCtx = new AudioContext();
   }
