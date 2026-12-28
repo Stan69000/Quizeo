@@ -5,6 +5,10 @@
  *
  * After a game the host can go back to the lobby: same code, same players, scores at zero.
  *
+ * A room lasts a whole evening. It also hosts party games, where the phase is
+ * `party` and party.js decides what happens. Each finished game gives a few
+ * points to everybody for the ranking of the evening.
+ *
  * The server owns the clock: answers are timed on arrival, never with the
  * phone's own time, which can be wrong or forged. The clock stops while the
  * host pauses or while somebody who buzzed is answering.
@@ -17,14 +21,16 @@ const crypto = require('crypto');
 const { WebSocket } = require('ws');
 const { createLimiter } = require('./auth');
 const { createJibes } = require('./jibes');
+const { GAMES, PartyGame } = require('./party');
 const { cleanTrack, text, KINDS } = require('./reports');
 
 const MAX_PLAYERS = 100;
 const MAX_ROOMS = 100;
 const MAX_ROUNDS = 100;
-const ROOM_TTL_MS = 4 * 60 * 60 * 1000;
+const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 const HOST_GRACE_MS = 60_000;
-const FINAL_TTL_MS = 30 * 60 * 1000;
+/** Long enough for a dinner between two games. */
+const FINAL_TTL_MS = 2 * 60 * 60 * 1000;
 const COUNTDOWN_SECONDS = 3;
 const PING_MS = 5000;
 const MAX_LATENCY_CREDIT_MS = 300;
@@ -38,6 +44,8 @@ const REACTION_SPACING_MS = 400;
 /** Beyond that, the big screen only counts the answers. */
 const MAX_NAMED_ANSWERS = 24;
 const LIVES = 3;
+/** By place, then 1 point for taking part. The same for every game, whatever its own scores. */
+const EVENING_POINTS = [10, 8, 6, 5, 4, 3, 2];
 const BUZZ_LOCK_MS = 5000;
 const MAX_ADJUSTMENT = 5000;
 const REMOTE_COMMANDS = ['pause', 'resume', 'judge', 'skip_round', 'adjust_score', 'reveal_answer', 'next_round'];
@@ -45,6 +53,7 @@ const REMOTE_COMMANDS = ['pause', 'resume', 'judge', 'skip_round', 'adjust_score
 const rooms = new Map();
 let report = () => {};
 let gameOver = () => {};
+let draw = () => { throw new Error('No questions'); };
 const QUESTION_KINDS = ['title', 'artist', 'both', 'film', 'decade'];
 const failedJoins = createLimiter(20);
 
@@ -61,6 +70,8 @@ function parse(data) {
     return msg && typeof msg === 'object' ? msg : {};
   } catch { return {}; }
 }
+
+const noOptions = () => ({ teams: 0, finale: false, jokers: false, buzzer: false, lives: false });
 
 /** What a player starts every game with. */
 const freshGame = () => ({
@@ -79,7 +90,12 @@ class Room {
     this.remoteWs = null;
     this.players = new Map();
     this.theme = '';
-    this.options = { teams: 0, finale: false, jokers: false, buzzer: false, lives: false };
+    this.options = noOptions();
+    this.party = null;
+    /** Names of the games played, in order. */
+    this.evening = [];
+    /** Players whose phone was asleep when a game started: they keep their points. */
+    this.away = new Map();
     this.round = 0;
     this.totalRounds = 0;
     this.question = null;
@@ -110,6 +126,8 @@ class Room {
     this.toPlayers(type, payload);
   }
 
+  tell(player, type, payload) { send(player.ws, type, payload); }
+
   connected() { return [...this.players.values()].filter((p) => p.ws); }
 
   rankings() {
@@ -119,8 +137,32 @@ class Room {
 
   /** With lives, whoever stayed in longest comes first, whatever the points. */
   ranked() {
+    return [...this.players.values()].sort((a, b) => this.compare(a, b));
+  }
+
+  compare(a, b) {
     const lasted = (p) => (p.lives === 0 ? p.out : MAX_ROUNDS + p.lives);
-    return [...this.players.values()].sort((a, b) => (this.options.lives ? lasted(b) - lasted(a) : 0) || b.score - a.score);
+    return (this.options.lives ? lasted(b) - lasted(a) : 0) || b.score - a.score;
+  }
+
+  // ── Evening ───────────────────────────────────────────────────────────────
+
+  /** Same score, same points; nothing scored, one point like the last ones. */
+  addToEvening(name, ranked) {
+    this.evening.push(name);
+    ranked.forEach((p) => {
+      if (!p.ws && !p.score) return;
+      const first = ranked.findIndex((other) => this.compare(other, p) === 0);
+      p.evening[this.evening.length - 1] = p.score > 0 || p.lives ? EVENING_POINTS[first] ?? 1 : 1;
+    });
+  }
+
+  eveningStandings() {
+    const rankings = [...this.players.values(), ...this.away.values()].map((p) => {
+      const points = this.evening.map((_, i) => p.evening[i] ?? 0);
+      return { name: p.name, points, total: points.reduce((a, b) => a + b, 0) };
+    }).sort((a, b) => b.total - a.total);
+    return { games: this.evening, rankings: rankings.map((r) => ({ ...r, rank: rankings.findIndex((o) => o.total === r.total) + 1 })) };
   }
 
   alive() { return [...this.players.values()].filter((p) => p.lives !== 0); }
@@ -164,6 +206,7 @@ class Room {
 
   destroy() {
     clearTimeout(this.timer);
+    this.party?.stop();
     clearTimeout(this.hostTimer);
     clearTimeout(this.ttlTimer);
     clearInterval(this.pingTimer);
@@ -328,11 +371,15 @@ class Room {
   }
 
   end() {
-    if (this.phase === 'final') return;
+    if (this.phase === 'final' || this.phase === 'lobby') return;
     clearTimeout(this.timer);
+    this.party?.stop();
     this.phase = 'final';
     const ranked = this.ranked();
+    // A game stopped before its first answer does not count.
+    if (this.party ? this.party.revealed : this.lastReveal) this.addToEvening(this.party?.rules.name ?? 'Blind test', ranked);
     if (ranked.length > 1 && (ranked[0].score > 0 || this.options.lives)) ranked[0].wins += 1;
+    this.toAll('evening', this.eveningStandings());
     this.toAll('game_ended', this.finalStandings());
     const results = ranked
       .map((p, i) => ({ key: p.profileKey, name: p.name, score: p.score, rank: i + 1, bestStreak: p.bestStreak, rounds: p.history }))
@@ -348,10 +395,35 @@ class Room {
     clearTimeout(this.timer);
     clearTimeout(this.ttlTimer);
     this.ttlTimer = setTimeout(() => this.destroy(), ROOM_TTL_MS);
-    Object.assign(this, { phase: 'lobby', round: 0, totalRounds: 0, question: null, lastReveal: null, buzz: null, paused: false, versus: false, jibe: createJibes() });
+    Object.assign(this, { phase: 'lobby', round: 0, totalRounds: 0, question: null, lastReveal: null, party: null, buzz: null, paused: false, versus: false, jibe: createJibes() });
     for (const p of this.players.values()) Object.assign(p, freshGame());
     this.toAll('lobby');
     this.playersChanged();
+  }
+
+  /** Phones that are gone would be waited for: they come back with their points. */
+  dropAbsent() {
+    for (const [name, p] of this.players) {
+      if (p.ws) continue;
+      this.players.delete(name);
+      if (p.evening.some(Boolean)) this.away.set(name, p);
+    }
+  }
+
+  startParty(kind, rounds) {
+    if (this.phase === 'final') this.newGame();
+    if (this.phase !== 'lobby' || !Object.hasOwn(GAMES, kind)) return;
+    const { min, max, rounds: choices, name } = GAMES[kind];
+    const count = this.connected().length;
+    if (count < min || count > max || !choices.includes(rounds)) return;
+    this.dropAbsent();
+    this.options = noOptions();
+    for (const p of this.players.values()) p.team = null;
+    this.playersChanged();
+    this.theme = name;
+    this.phase = 'party';
+    this.party = new PartyGame(this, kind, rounds, draw);
+    this.party.start();
   }
 
   // ── Host ──────────────────────────────────────────────────────────────────
@@ -374,7 +446,9 @@ class Room {
         remote_key: this.remoteKey,
         remote: Boolean(this.remoteWs),
       });
+      send(ws, 'evening', this.eveningStandings());
       if (this.phase === 'reveal') send(ws, 'clock', this.clock());
+      if (this.party && this.phase === 'party') send(ws, 'party', this.party.hostView());
       this.connected().forEach((p) => this.resume(p));
     } else {
       send(ws, 'room_created', { pin: this.pin, token: this.token, remote_key: this.remoteKey });
@@ -405,7 +479,7 @@ class Room {
       }
       case 'start_game': {
         if (this.phase !== 'lobby') return;
-        for (const [name, p] of this.players) if (!p.ws) this.players.delete(name);
+        this.dropAbsent();
         if (this.players.size === 0) { this.playersChanged(); return; }
         const total = Number(msg.total_rounds);
         if (!Number.isInteger(total) || total < 1 || total > MAX_ROUNDS) return;
@@ -434,8 +508,11 @@ class Room {
         if (this.isLast()) this.end();
         else this.waitForRound(this.round + 1);
         break;
+      case 'start_party': this.startParty(msg.game, msg.rounds); break;
+      case 'party_next': if (this.phase === 'party') this.party.advance(); break;
       case 'pause':
       case 'resume':
+        if (this.phase === 'party') { this.party.pause(msg.type === 'pause'); return; }
         if (this.phase !== 'playing' && this.phase !== 'reveal') return;
         this.paused = msg.type === 'pause';
         this.clockChanged();
@@ -457,6 +534,7 @@ class Room {
           this.buzz = null;
           this.clockChanged();
         }
+        if (this.phase === 'party') this.party.leave(player);
         this.revealIfEveryoneAnswered();
         break;
       }
@@ -508,6 +586,7 @@ class Room {
       player.ws = null;
       if (!rooms.has(this.pin) || !this.players.has(player.name)) return;
       this.playersChanged();
+      if (this.phase === 'party') this.party.moveOnWhenDone();
       this.revealIfEveryoneAnswered();
     });
   }
@@ -515,9 +594,11 @@ class Room {
   /** Puts a late or returning phone on the screen everybody else is seeing. */
   resume(player) {
     const { ws } = player;
+    if (this.evening.length) send(ws, 'evening', this.eveningStandings());
     if (this.phase === 'lobby') send(ws, 'lobby');
     else if (this.phase === 'playing') send(ws, 'round_started', { ...this.roundPayload(), answered: player.answer, ...this.playerState(player) });
     else if (this.phase === 'final') send(ws, 'game_ended', this.finalStandings());
+    else if (this.phase === 'party') this.party.showPlayer(player);
     else if (this.phase !== 'countdown') send(ws, 'scoreboard', this.standings());
   }
 
@@ -543,6 +624,7 @@ class Room {
     if (msg.type === 'keep_progress' && this.phase !== 'final' && (msg.key === null || (typeof msg.key === 'string' && msg.key.length === 32))) {
       player.profileKey = msg.key;
     }
+    if (this.phase === 'party') this.party.onMessage(player, msg);
     if (msg.type === 'use_joker') this.useJoker(player, msg.kind);
     if (msg.type === 'choose_team' && this.phase === 'lobby' && Number.isInteger(msg.team) && msg.team >= 0 && msg.team < this.options.teams) {
       player.team = msg.team;
@@ -619,7 +701,8 @@ function connectPlayer(ws, params, ip) {
     if (existing.token !== params.get('token')) return reject(ws, 'NAME_TAKEN');
     return room.attachPlayer(ws, existing);
   }
-  if (params.has('token')) return reject(ws, 'REMOVED');
+  const past = [...room.away.values()].find((p) => sameName(p.name, name));
+  if (params.has('token') && past?.token !== params.get('token')) return reject(ws, 'REMOVED');
   if (room.phase === 'final') return reject(ws, 'GAME_OVER');
   if (room.players.size >= MAX_PLAYERS) return reject(ws, 'ROOM_FULL');
 
@@ -628,12 +711,14 @@ function connectPlayer(ws, params, ip) {
   const lives = started ? Math.min(LIVES, ...room.alive().map((p) => p.lives)) : null;
   const player = {
     ...freshGame(), name, token: newToken(), ws: null, latency: 0, pingSentAt: 0, reactedAt: 0,
-    team: null, profileKey: null, wins: 0, lives, exempt: room.phase === 'playing',
+    team: null, profileKey: null, wins: past?.wins ?? 0, evening: past?.evening ?? [], lives, exempt: room.phase === 'playing',
   };
   room.joinSmallestTeam(player);
+  if (past) room.away.delete(past.name);
   room.players.set(name, player);
+  room.party?.join(player);
   if (room.players.size > 1) room.versus = true;
   room.attachPlayer(ws, player);
 }
 
-module.exports = { connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount: () => rooms.size, onReport: (handler) => { report = handler; }, onGameOver: (handler) => { gameOver = handler; } };
+module.exports = { connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount: () => rooms.size, onReport: (handler) => { report = handler; }, onGameOver: (handler) => { gameOver = handler; }, onDraw: (handler) => { draw = handler; } };

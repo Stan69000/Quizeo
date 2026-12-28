@@ -1,0 +1,28 @@
+/** Questions of the party games. Those asked long ago, or never, come first. */
+
+const crypto = require('crypto');
+const { createStore } = require('./store');
+
+const withIds = (list) => list.map((q) => ({ ...q, id: crypto.createHash('sha256').update(q.text).digest('hex').slice(0, 12) }));
+
+const QUESTIONS = {
+  bluff: withIds(require('./questions/bluff')),
+  who: withIds(require('./questions/who').map((text) => ({ text }))),
+};
+
+function createDecks(dir) {
+  const store = createStore(dir, 'questions', { seen: {} });
+  const seenAt = (q) => store.data.seen[q.id] ?? 0;
+
+  return function draw(kind, asked) {
+    const left = QUESTIONS[kind].filter((q) => !asked.has(q.id));
+    const fresh = left.filter((q) => !seenAt(q));
+    const pool = fresh.length ? fresh : left.sort((a, b) => seenAt(a) - seenAt(b)).slice(0, Math.ceil(left.length / 4));
+    const question = pool[crypto.randomInt(pool.length)];
+    store.data.seen[question.id] = Date.now();
+    store.save().catch((err) => console.error(`[quizeo] questions: ${err.message}`));
+    return question;
+  };
+}
+
+module.exports = { QUESTIONS, createDecks };

@@ -205,6 +205,19 @@ function handleMessage(msg) {
       syncScore(msg.players);
       renderTeamPicker(msg);
       break;
+    case 'party':
+      state.ended = false;
+      renderParty(msg);
+      break;
+    case 'party_refused':
+      refuseBluff();
+      break;
+    case 'party_idea':
+      fillIdea(msg);
+      break;
+    case 'evening':
+      renderEvening(msg);
+      break;
     case 'countdown':
       showCountdown(msg);
       break;
@@ -653,7 +666,7 @@ function showFinal({ rankings, teams, theme }) {
   const rank = rankings.findIndex(r => r.name === state.name) + 1;
   const mine = rankings[rank - 1];
   if (mine) {
-    state.shareText = '🎵 Blind test Quizeo : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
+    state.shareText = 'Quizeo' + (['Le Bluff', 'Qui de nous ?'].includes(theme) ? ', ' + theme : ', blind test') + ' : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
       + ' avec ' + mine.score.toLocaleString('fr') + ' pts !';
     state.result = {
       headline: mine.name + (rank === 1 ? ' gagne la partie !' : ' termine ' + rank + 'e sur ' + rankings.length),

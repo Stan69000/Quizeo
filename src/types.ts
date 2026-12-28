@@ -112,6 +112,7 @@ export type NetworkPhase =
   | 'countdown'
   | 'playing'
   | 'reveal'
+  | 'party'
   | 'final'
   | 'error';
 
@@ -184,6 +185,40 @@ export interface NetworkReveal {
   teams: NetworkTeam[];
 }
 
+export type PartyGameId = 'bluff' | 'who';
+
+export interface PartyOption {
+  text: string;
+  votes?: number;
+  /** Le Bluff, once revealed. */
+  truth?: boolean;
+  authors?: string[];
+  voters?: string[];
+  /** Qui de nous ?: the one most people voted for. */
+  chosen?: boolean;
+}
+
+/** All that the big screen shows of a party game. */
+export interface PartyView {
+  game: PartyGameId;
+  name: string;
+  stage: 'intro' | 'write' | 'vote' | 'reveal';
+  round: number;
+  total: number;
+  question: string;
+  duration_ms: number;
+  remaining_ms: number;
+  paused: boolean;
+  waiting: string[];
+  done: string[];
+  options: PartyOption[];
+  fact: string | null;
+  last: boolean;
+}
+
+export interface EveningRow { name: string; rank: number; total: number; points: number[] }
+export interface Evening { games: string[]; rankings: EveningRow[] }
+
 /** Kept by the server so that players can report it. */
 export interface ReportedTrack { id?: string; title: string; artist: string; film: string }
 
@@ -199,6 +234,8 @@ export type HostOutMessage =
   | { type: 'judge'; correct: boolean; show_answer?: boolean }
   | { type: 'adjust_score'; name: string; delta: number }
   | { type: 'next_round' }
+  | { type: 'start_party'; game: PartyGameId; rounds: number }
+  | { type: 'party_next' }
   | { type: 'end_game' }
   /** Back to the lobby after the podium, with the same code and players. */
   | { type: 'new_game' }
@@ -224,5 +261,7 @@ export type HostInMessage =
   | { type: 'answer_count'; answered: number; names: string[] }
   | ({ type: 'answer_revealed' } & NetworkReveal)
   | { type: 'game_ended'; rankings: NetworkPlayer[]; teams: NetworkTeam[] }
+  | ({ type: 'evening' } & Evening)
+  | ({ type: 'party' } & PartyView)
   | { type: 'room_closed' }
   | { type: 'error'; code: string };

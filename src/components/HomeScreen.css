@@ -118,22 +118,13 @@
   -webkit-mask: radial-gradient(circle, transparent 29%, #000 29.5%);
   mask: radial-gradient(circle, transparent 29%, #000 29.5%);
 }
-.qz-capacity {
-  position: absolute; right: -4%; bottom: -2%; width: 44%; aspect-ratio: 1; margin: 0;
-  display: grid; place-content: center; text-align: center; container-type: inline-size;
-  transform: rotate(10deg); color: #2b0a2f;
-}
-.qz-capacity svg { position: absolute; inset: 0; z-index: -1; }
-.qz-capacity span { font: 600 11cqw/1.15 var(--font-display); }
-.qz-capacity strong { display: block; font-size: 35cqw; font-weight: 700; line-height: 0.9; }
 
 @media (max-width: 860px) {
   .qz-poster { --party-crowd-h: clamp(100px, 16vh, 200px); }
   .qz-poster::before { background: repeating-conic-gradient(from 4.5deg at 50% 26%, var(--party-ray) 0deg 9deg, transparent 9deg 18deg); }
   .qz-stage { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; gap: 18px; text-align: center; padding: 24px 0; }
   .party-disc { order: -1; width: min(56vw, 30vh); }
-  .qz-capacity { right: -26%; width: 56%; }
-  .qz-title { justify-content: center; font-size: clamp(64px, 21vw, 130px); }
+    .qz-title { justify-content: center; font-size: clamp(64px, 21vw, 130px); }
   .qz-tagline { margin: 0.6em 0 1em; }
   .qz-actions, .qz-cats { justify-content: center; }
 }

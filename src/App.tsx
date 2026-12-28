@@ -9,8 +9,14 @@ import './index.css';
 import './party.css';
 import { useConfig } from './hooks/useConfig';
 import { useTheme } from './hooks/useTheme';
+import { useNetworkGame } from './hooks/useNetworkGame';
 import { SetupScreen } from './components/SetupScreen';
 import { HomeScreen } from './components/HomeScreen';
+import { GamesHome } from './components/party/GamesHome';
+import { PartyScreen } from './components/party/PartyScreen';
+import { EveningScreen } from './components/party/EveningScreen';
+import { GAMES, GameId, suggestNext, surpriseEvening } from './components/party/games';
+import './components/party/party-games.css';
 import { StringLights } from './components/PartyScene';
 import { MainScreen } from './components/MainScreen';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -22,9 +28,13 @@ import { ReportsScreen } from './components/ReportsScreen';
 import { CinemaScreen } from './components/CinemaScreen';
 import { AppConfig, TrackInfo, AudioFileInfo } from './types';
 import { invoke } from '@tauri-apps/api/core';
-import { isWeb } from './lib/platform';
+import { isWeb, usePublicUrl } from './lib/platform';
+import { randomMusic } from './lib/musicPicks';
 
-type Screen = 'setup' | 'home' | 'main' | 'quiz' | 'cinema' | 'reports' | 'players';
+type Screen = 'setup' | 'home' | 'main' | 'quiz' | 'cinema' | 'reports' | 'players' | 'party' | 'evening';
+
+/** On the web, one room lasts the whole evening, whatever the games. */
+const ROOM_URL = isWeb ? `${window.location.origin}/ws` : null;
 
 
 let jobCounter = 0;
@@ -36,6 +46,12 @@ function App() {
   const [quickSearch, setQuickSearch] = useState<string | null>(null);
   const [surprise, setSurprise] = useState(false);
   const [cinemaAutoStart, setCinemaAutoStart] = useState(false);
+  const [evening, setEvening] = useState(0);
+  const game = useNetworkGame(ROOM_URL, { keep: true, evening });
+  const joinUrl = usePublicUrl(ROOM_URL ?? '');
+  /** Games still to come in a surprise evening. */
+  const [queue, setQueue] = useState<GameId[]>([]);
+  const [chained, setChained] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [downloadJobs, setDownloadJobs] = useState<DownloadJob[]>([]);
   const [audioFiles, setAudioFiles] = useState<AudioFileInfo[]>([]);
@@ -69,6 +85,41 @@ function App() {
     didInitialRouteRef.current = true;
     setCurrentScreen('home'); // Always go home — setup only triggered on demand
   }, [loading]);
+
+  const { phase: roomPhase, players, evening: { games: played } } = game.state;
+  const { send } = game;
+  useEffect(() => {
+    if (roomPhase === 'party') setCurrentScreen('party');
+    if (currentScreen !== 'home' && currentScreen !== 'evening') return;
+    // Phones leave the podium and latecomers can enter.
+    if (roomPhase === 'final') send({ type: 'new_game' });
+    // The page was reloaded during a blind test: its songs are gone.
+    if (['waiting', 'countdown', 'playing', 'reveal'].includes(roomPhase)) send({ type: 'end_game' });
+  }, [roomPhase, currentScreen, send]);
+
+  const online = players.filter((p) => p.connected).length;
+  const next = queue[0] ?? suggestNext(played, online);
+  const openBlindTest = (query: string | null, chain = false) => {
+    setQuickSearch(query);
+    setSurprise(query !== null);
+    setChained(chain);
+    setCurrentScreen('quiz');
+  };
+  const launch = (id: GameId) => {
+    setQueue((q) => (q[0] === id ? q.slice(1) : q));
+    if (id === 'blind') openBlindTest(randomMusic(), true);
+    else send({ type: 'start_party', game: id, rounds: GAMES[id].rounds[1] });
+  };
+  const startSurprise = () => {
+    const [first, ...others] = surpriseEvening(online);
+    setQueue(others);
+    launch(first);
+  };
+  const newEvening = () => {
+    setQueue([]);
+    setEvening((n) => n + 1);
+    setCurrentScreen('home');
+  };
 
   const handleSetupComplete = () => {
     setCurrentScreen('main'); // User came from download CTA → go straight to downloader
@@ -135,7 +186,28 @@ function App() {
           <SetupScreen onSetupComplete={handleSetupComplete} />
         )}
 
-        {currentScreen === 'home' && (
+        {currentScreen === 'home' && isWeb && (
+          <GamesHome
+            game={game}
+            joinUrl={joinUrl}
+            onBlindTest={(query) => openBlindTest(query ?? null)}
+            onParty={(id, rounds) => send({ type: 'start_party', game: id, rounds })}
+            onSurprise={startSurprise}
+            onEvening={() => setCurrentScreen('evening')}
+            onNewEvening={newEvening}
+            onToggleTheme={toggleTheme}
+            onOpenPlayers={() => setCurrentScreen('players')}
+            onOpenReports={() => setCurrentScreen('reports')}
+          />
+        )}
+        {currentScreen === 'party' && (
+          <PartyScreen game={game} joinUrl={joinUrl} onEvening={() => setCurrentScreen('evening')} onHome={() => setCurrentScreen('home')} />
+        )}
+        {currentScreen === 'evening' && (
+          <EveningScreen game={game} next={next} onNext={() => launch(next)} onOtherGame={() => setCurrentScreen('home')} onNewEvening={newEvening} />
+        )}
+
+        {currentScreen === 'home' && !isWeb && (
           <HomeScreen
             config={config}
             onOpenDownload={() => {
@@ -146,8 +218,6 @@ function App() {
             onOpenCinema={(autoStart) => { setCinemaAutoStart(autoStart ?? false); setCurrentScreen('cinema'); }}
             onSettingsClick={() => setShowSettings(true)}
             onToggleTheme={toggleTheme}
-            onOpenPlayers={() => setCurrentScreen('players')}
-            onOpenReports={() => setCurrentScreen('reports')}
           />
         )}
 
@@ -169,6 +239,9 @@ function App() {
             onJukeboxPlay={handleJukeboxPlay}
             quickSearchQuery={quickSearch ?? undefined}
             surprise={surprise}
+            sharedGame={isWeb ? game : undefined}
+            autoStart={chained}
+            onEvening={() => setCurrentScreen('evening')}
           />
         )}
 

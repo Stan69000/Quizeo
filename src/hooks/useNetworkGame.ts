@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  HostInMessage, HostOutMessage, NetworkClock, NetworkPhase, NetworkOptions, NetworkPlayer, NetworkReveal, NetworkTeam,
+  Evening, HostInMessage, HostOutMessage, NetworkClock, NetworkPhase, NetworkOptions, NetworkPlayer, NetworkReveal, NetworkTeam, PartyView,
 } from '../types';
 
 export interface NetworkGameState {
@@ -26,6 +26,8 @@ export interface NetworkGameState {
   /** Opens the controls on a phone, and whether one is using them. */
   remoteKey: string;
   remote: boolean;
+  party: PartyView | null;
+  evening: Evening;
   reconnecting: boolean;
   error: string | null;
   /** The server has closed the room after the podium: no rematch. */
@@ -52,6 +54,8 @@ const INITIAL_STATE: NetworkGameState = {
   clock: { duration: 0, remaining: 0 },
   remoteKey: '',
   remote: false,
+  party: null,
+  evening: { games: [], rankings: [] },
   reconnecting: false,
   error: null,
   closed: false,
@@ -84,7 +88,7 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
         remote: msg.remote,
       };
     case 'lobby':
-      return { ...prev, phase: 'lobby', round: 0, totalRounds: 0, reveal: null, options: [], finale: false };
+      return { ...prev, phase: 'lobby', round: 0, totalRounds: 0, reveal: null, options: [], finale: false, party: null };
     case 'players':
       return { ...prev, players: msg.players, teams: msg.teams, gameOptions: msg.options };
     case 'reaction':
@@ -103,6 +107,10 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
       return { ...prev, answered: msg.answered, answeredNames: msg.names };
     case 'answer_revealed':
       return { ...prev, phase: 'reveal', paused: false, buzz: null, reveal: msg, players: msg.rankings, teams: msg.teams };
+    case 'evening':
+      return { ...prev, evening: msg };
+    case 'party':
+      return { ...prev, phase: 'party', party: msg, paused: msg.paused };
     case 'game_ended':
       return { ...prev, phase: 'final', players: msg.rankings, teams: msg.teams };
     case 'room_closed':
@@ -114,17 +122,24 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
   }
 }
 
+/** Kept for this tab, so that a reload finds the evening as it was. */
+const ROOM_KEY = 'quizeo-room';
+type Room = { pin: string; token: string };
+const savedRoom = (): Room | null => { try { return JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null'); } catch { return null; } };
+
 /**
  * Host side of the online games: opens a room and follows the server's state.
  * The room lasts as long as `serverUrl` is set, so that several games can follow.
+ * With `keep`, it also outlives a reload of the page. A new `evening` opens a new room.
  */
-export function useNetworkGame(serverUrl: string | null) {
+export function useNetworkGame(serverUrl: string | null, { keep = false, evening = 0 } = {}) {
   const [state, setState] = useState<NetworkGameState>(INITIAL_STATE);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     if (!serverUrl) return;
-    let room: { pin: string; token: string } | null = null;
+    let room: Room | null = keep ? savedRoom() : null;
+    let restoring = room !== null;
     let finished = false;
     let disposed = false;
     let attempts = 0;
@@ -145,7 +160,23 @@ export function useNetworkGame(serverUrl: string | null) {
         if (disposed) return;
         const msg = JSON.parse(ev.data) as HostInMessage;
         attempts = 0;
-        if (msg.type === 'room_created') room = { pin: msg.pin, token: msg.token };
+        if (msg.type === 'error' && restoring) {
+          room = null;
+          restoring = false;
+          sessionStorage.removeItem(ROOM_KEY);
+          ws.onclose = null;
+          open();
+          return;
+        }
+        restoring = false;
+        if (msg.type === 'room_created') {
+          room = { pin: msg.pin, token: msg.token };
+          if (keep) sessionStorage.setItem(ROOM_KEY, JSON.stringify(room));
+        }
+        if (msg.type === 'host_rejoined' && room) {
+          const { pin } = room;
+          setState((prev) => ({ ...prev, pin }));
+        }
         if (['room_closed', 'error'].includes(msg.type)) finished = true;
         setState((prev) => reduce(prev, msg));
       };
@@ -170,11 +201,12 @@ export function useNetworkGame(serverUrl: string | null) {
       window.clearTimeout(retry);
       const ws = wsRef.current;
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'close_room' }));
+      if (keep) sessionStorage.removeItem(ROOM_KEY);
       ws?.close();
       wsRef.current = null;
       setState(INITIAL_STATE);
     };
-  }, [serverUrl]);
+  }, [serverUrl, keep, evening]);
 
   const send = useCallback((msg: HostOutMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(msg));

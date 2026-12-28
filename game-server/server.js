@@ -32,8 +32,9 @@ const { getEnrichment } = require('./lib/enrichment');
 const { findFilms, rememberIn } = require('./lib/films');
 const { createProfiles } = require('./lib/profiles');
 const { createOidc, LoginError } = require('./lib/oidc');
+const { createDecks } = require('./lib/questions');
 const { createReports } = require('./lib/reports');
-const { connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount, onReport, onGameOver } = require('./lib/rooms');
+const { connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount, onReport, onGameOver, onDraw } = require('./lib/rooms');
 
 const PORT = Number(process.env.PORT) || 3010;
 const HOST_CODE = process.env.HOST_CODE || '';
@@ -69,6 +70,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const reports = createReports(DATA_DIR);
 const profiles = createProfiles(DATA_DIR);
 rememberIn(DATA_DIR);
+onDraw(createDecks(DATA_DIR));
 onGameOver((game) => {
   const results = game.results.map(({ key, ...r }) => ({ ...r, id: profiles.idOf(key) })).filter((r) => r.id);
   if (results.length) profiles.record({ ...game, results }).catch((err) => console.error(`[quizeo] profiles: ${err.message}`));

@@ -26,6 +26,9 @@ interface NetworkQuizScreenProps {
   /** Another game in the same room, with other songs. */
   onReplay: () => void;
   onChangeMusic: () => void;
+  onEvening?: () => void;
+  /** Starts without waiting for a click in the lobby. */
+  autoStart?: boolean;
   onFullscreen: () => void;
   onExit: () => void;
 }
@@ -63,7 +66,7 @@ function loadPreview(audio: HTMLAudioElement, url: string): Promise<boolean> {
 
 const FINALE_MIN_SECONDS = 5;
 
-export function NetworkQuizScreen({ game, tracks, order, theme, settings, durationSeconds, onReplay, onChangeMusic, onFullscreen, onExit }: NetworkQuizScreenProps) {
+export function NetworkQuizScreen({ game, tracks, order, theme, settings, durationSeconds, onReplay, onChangeMusic, onEvening, autoStart = false, onFullscreen, onExit }: NetworkQuizScreenProps) {
   const { state, send } = game;
   useMenuMusic(state.phase === 'lobby' || state.phase === 'final');
   const joinUrl = usePublicUrl(settings.serverUrl);
@@ -80,6 +83,14 @@ export function NetworkQuizScreen({ game, tracks, order, theme, settings, durati
     queueRef.current = [...order, ...spares];
     send({ type: 'start_game', total_rounds: order.length, theme });
   }, [tracks, order, theme, send]);
+
+  const online = state.players.filter((p) => p.connected && p.lives !== 0).length;
+  const autoRef = useRef(autoStart);
+  useEffect(() => {
+    if (!autoRef.current || state.phase !== 'lobby' || online === 0) return;
+    autoRef.current = false;
+    handleStart();
+  }, [state.phase, online, handleStart]);
 
   // The server is ready for a round: load the music first, then ask the question.
   useEffect(() => {
@@ -172,8 +183,6 @@ export function NetworkQuizScreen({ game, tracks, order, theme, settings, durati
     return () => window.clearInterval(timer);
   }, [settings.jukebox, state.phase, state.round, state.reconnecting, state.paused, editing, send]);
 
-  const online = state.players.filter((p) => p.connected && p.lives !== 0).length;
-
   return (
     <div className="screen quiz-screen net-screen">
       <audio ref={audioRef} preload="auto" />
@@ -226,7 +235,7 @@ export function NetworkQuizScreen({ game, tracks, order, theme, settings, durati
         />
       )}
 
-      {state.phase === 'final' && <NetworkFinal rankings={state.players} teams={state.teams} theme={theme} closed={state.closed} onReplay={onReplay} onChangeMusic={onChangeMusic} onClose={onExit} />}
+      {state.phase === 'final' && <NetworkFinal rankings={state.players} teams={state.teams} theme={theme} closed={state.closed} onReplay={onReplay} onChangeMusic={onChangeMusic} onEvening={state.evening.games.length > 0 ? onEvening : undefined} onClose={onExit} />}
 
       {(['waiting', 'countdown', 'playing', 'reveal'] as const).map((phase) => phase === state.phase && (
         <NetworkGameControl

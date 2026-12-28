@@ -12,7 +12,7 @@ import { FilmMatch, QuizTrack, QuizSettings, QuizMode, QuizTarget, QuizDifficult
 import { Alert } from './Alert';
 import { saveScore } from '../hooks/useScores';
 import { NetworkQuizScreen } from './network/NetworkQuizScreen';
-import { useNetworkGame } from '../hooks/useNetworkGame';
+import { NetworkGame, useNetworkGame } from '../hooks/useNetworkGame';
 import { useMenuMusic } from '../lib/menuMusic';
 import { QrCode } from './QrCode';
 import { ShareImageButton } from './ShareImageButton';
@@ -29,6 +29,10 @@ interface QuizScreenProps {
   onJukeboxPlay?: (path: string) => void;
   quickSearchQuery?: string; // Pre-fills search and auto-triggers — for Quick Play
   surprise?: boolean; // Also picks one of the playlists found
+  /** Room of the evening, already open. Without it, the screen opens its own. */
+  sharedGame?: NetworkGame;
+  autoStart?: boolean;
+  onEvening?: () => void;
 }
 
 const SUGGESTIONS = [
@@ -247,7 +251,7 @@ function isAnswerClose(input: string, expected: string): boolean {
   return levenshtein(a, b) <= tolerance;
 }
 
-export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearchQuery, surprise = false }: QuizScreenProps) {
+export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearchQuery, surprise = false, sharedGame, autoStart = false, onEvening }: QuizScreenProps) {
   const [phase, setPhase] = useState<Phase>('setup');
   const [error, setError] = useState<string | null>(null);
 
@@ -316,6 +320,8 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
   const [searchResults, setSearchResults] = useState<PlaylistSearchResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [picking, setPicking] = useState(surprise);
+  /** One game of a surprise evening: straight to the first song. */
+  const [chained, setChained] = useState(autoStart);
 
   // Config
   const [settings, setSettings] = useState<QuizSettings>({
@@ -334,8 +340,9 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
 
   // The online room outlives a game, so that the players keep the same code.
   const [roomOpen, setRoomOpen] = useState(false);
-  const game = useNetworkGame(roomOpen ? settings.serverUrl : null);
-  const waitingPlayers = roomOpen ? game.state.players.filter((p) => p.connected).length : 0;
+  const ownGame = useNetworkGame(roomOpen && !sharedGame ? settings.serverUrl : null);
+  const game = sharedGame ?? ownGame;
+  const waitingPlayers = roomOpen || sharedGame ? game.state.players.filter((p) => p.connected).length : 0;
   const closeRoom = () => { setRoomOpen(false); setPhase('config'); };
   useMenuMusic(phase === 'setup' || phase === 'config');
 
@@ -554,6 +561,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     game.send({ type: 'new_game' });
   };
   const changeMusicOnline = () => {
+    setChained(false);
     game.send({ type: 'new_game' });
     setPhase('setup');
   };
@@ -599,6 +607,12 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
       setPhase('playing');
     }
   };
+
+  useEffect(() => {
+    if (!chained || picking || phase !== 'config' || tracks.length === 0) return;
+    startQuiz();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chained, picking, phase, tracks]);
 
   // Pre-round countdown phase: ticks down 1s at a time then transitions to playing.
   useEffect(() => {
@@ -1023,7 +1037,9 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
         onReplay={replayOnline}
         onChangeMusic={changeMusicOnline}
         onFullscreen={toggleFullscreen}
-        onExit={closeRoom}
+        onEvening={onEvening}
+        autoStart={chained}
+        onExit={!sharedGame ? closeRoom : game.state.phase === 'lobby' ? () => { setChained(false); setPhase('config'); } : onExit}
       />
     );
   }
@@ -1041,7 +1057,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
     return (
       <div className="screen quiz-screen">
         <div className="quiz-header">
-          <button className="btn-ghost" onClick={roomOpen && tracks.length ? () => setPhase('config') : onExit}>← Retour</button>
+          <button className="btn-ghost" onClick={roomOpen && !sharedGame && tracks.length ? () => setPhase('config') : onExit}>← Retour</button>
           <h1 className="quiz-title">Choisis la musique</h1>
           <div style={{ width: 80 }} />
         </div>
@@ -1305,7 +1321,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
           {roomOpen && (
             <p className="quiz-room" role="status">
               <span>La salle <strong>{game.state.pin}</strong> reste ouverte{waitingPlayers > 0 && ` : ${waitingPlayers} joueur${waitingPlayers > 1 ? 's' : ''} en attente`}.</span>
-              <button className="btn-secondary btn-small" onClick={closeRoom}>Fermer la salle</button>
+              {!sharedGame && <button className="btn-secondary btn-small" onClick={closeRoom}>Fermer la salle</button>}
             </p>
           )}
           <div className="quiz-config-music">
@@ -1653,7 +1669,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
         </div>
         <div className="quiz-launch">
           <button className="btn-primary btn-large" onClick={startQuiz} disabled={!canStart || songs === 0}>
-            {settings.mode === 'network' ? (roomOpen ? 'Retrouver les joueurs' : 'Inviter les joueurs') : "C'est parti !"} · {songs} chanson{songs > 1 ? 's' : ''}
+            {settings.mode === 'network' ? (roomOpen || waitingPlayers > 0 ? 'Retrouver les joueurs' : 'Inviter les joueurs') : "C'est parti !"} · {songs} chanson{songs > 1 ? 's' : ''}
           </button>
         </div>
       </div>
