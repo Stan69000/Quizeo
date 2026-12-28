@@ -42,6 +42,7 @@ function playerRow(p, i) {
 
 function render(msg) {
   if (msg.phase === 'lobby') { status('Prêt ! Lance la partie depuis le grand écran. La réponse s’affichera ici.'); return; }
+  if (msg.phase === 'party') { status('Ce jeu se pilote depuis le grand écran. Garde cette page ouverte pour le prochain blind test.'); return; }
   if (msg.phase === 'final') { status('Partie terminée, bravo ! Garde cette page ouverte pour animer la prochaine.'); return; }
   status('');
   paused = msg.paused;

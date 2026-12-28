@@ -12,14 +12,16 @@ interface NetworkFinalProps {
   /** The room is gone: too late for a rematch. */
   closed: boolean;
   onReplay: () => void;
-  onChangeMusic: () => void;
+  onChangeMusic?: () => void;
+  /** Ranking of the evening, when the room hosts several games. */
+  onEvening?: () => void;
   onClose: () => void;
 }
 
 const SHOWN = 10;
 const RANK_EMOJI = ['🥇', '🥈', '🥉'];
 
-export function NetworkFinal({ rankings, teams, theme, closed, onReplay, onChangeMusic, onClose }: NetworkFinalProps) {
+export function NetworkFinal({ rankings, teams, theme, closed, onReplay, onChangeMusic, onEvening, onClose }: NetworkFinalProps) {
   const winners = teams.filter((t) => t.size > 0 && t.score === teams[0].score);
   const top3 = rankings.slice(0, 3);
 
@@ -76,8 +78,9 @@ export function NetworkFinal({ rankings, teams, theme, closed, onReplay, onChang
       <div className="net-actions net-final-actions">
         <button className="net-action-btn net-action-end" onClick={onClose}>Terminer</button>
         <ShareImageButton className="net-action-btn net-action-end" result={{ theme, players: rankings, teams }} />
-        {!closed && <button className="net-action-btn net-action-end" onClick={onChangeMusic}>Changer la musique</button>}
-        {!closed && <button className="net-action-btn net-action-next" onClick={onReplay}>Rejouer avec les mêmes joueurs</button>}
+        {!closed && onChangeMusic && <button className="net-action-btn net-action-end" onClick={onChangeMusic}>Changer la musique</button>}
+        {!closed && <button className={`net-action-btn ${onEvening ? 'net-action-end' : 'net-action-next'}`} onClick={onReplay}>Rejouer avec les mêmes joueurs</button>}
+        {onEvening && <button className="net-action-btn net-action-next" onClick={onEvening}>Classement de la soirée</button>}
       </div>
     </>
   );

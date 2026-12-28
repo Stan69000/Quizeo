@@ -94,7 +94,10 @@ Same React app without Tauri, served by `game-server/` with the multiplayer room
 - Room options: buzzers (first to buzz answers aloud, host judges, a wrong answer locks for 5 s), three lives (excludes teams), jokers (exclude buzzers). The server clock freezes during a pause or an answer
 - `/animateur` turns a phone into the host's remote (`animateur.js`), opened by a QR code holding a per-room key. It alone gets the answer before the reveal, and may only send `REMOTE_COMMANDS`
 - Players have no account: a random key on the phone identifies a profile, the server keeps only its hash. Profiles unused for a year are erased
-- A room outlives its game: after the podium the host replays or changes the music (`new_game`), same code, same phones. It closes after 30 min on the podium
+- A room outlives its game: after the podium the host replays or changes the music (`new_game`), same code, same phones. It closes after 2 h on the podium, 12 h at most
+- One room for the whole evening, opened by the shared home (`src/components/party/GamesHome.tsx`) before any game is chosen, and found again when the big screen is reloaded. Each finished game gives evening points by rank (`EVENING_POINTS`), so that games of different scales add up
+- Le Bluff and Qui de nous ? (`game-server/lib/party.js`): the server alone draws the questions, times, checks bluffs against the truth and scores. The big screen sends only `start_party`, `party_next`, `pause`, `resume` and `end_game`; nothing it receives before the reveal gives the answer away
+- Questions are in `game-server/lib/questions/`. Le Bluff: a `source` for each answer, four `lies` written like the truth, 40 characters at most. Qui de nous ?: kind, playable at nine, no gendered agreement. Questions already seen come back last. `node scripts/party-test.mjs` checks them and the scoring
 - `jibes.js` writes the teasing line of each reveal: no gendered agreement, no elision before a name, never the same person or kind twice in a row
 - `result-image.js` draws the picture of the results for the phones and for the host app, so the Docker build stage copies it too
 - `src/lib/menuMusic.ts` plays excerpts in the menus, never during a round. Browsers block it until the first click
@@ -104,7 +107,7 @@ Same React app without Tauri, served by `game-server/` with the multiplayer room
 - Spotify is not an option: its developer policy forbids games and quizzes
 - Not on the web: downloads, full songs, cinema mode (all need `yt-dlp`)
 - Look: colours in `src/index.css`, party styles in `src/party.css`, phone pages in `game-server/public/theme.css`. Fonts are self-hosted in `game-server/public/fonts/`
-- Home to first song in two clicks: "Partie surprise" and the themes pick a playlist by themselves; rules and settings share one screen, rarer options are folded
+- In the blind test, from its menu to the first song in two clicks: "Partie surprise" and the themes pick a playlist by themselves; rules and settings share one screen, rarer options are folded
 - The decade target is hidden unless every track has a year: Deezer omits it from playlists and only knows the reissue date
 
 ```bash
