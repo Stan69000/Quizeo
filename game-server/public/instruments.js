@@ -44,16 +44,19 @@
     },
     drum(ctx, out, freq, when, length, volume) {
       tone(ctx, out, { freq: 150, slideTo: 45, when, length: 0.32, volume });
-      hiss(ctx, out, { when, length: 0.04, volume: volume * 0.4, freq: 900 });
+      // A phone's small speaker plays nothing below 400 Hz or so: without these two, the drum is silent there.
+      tone(ctx, out, { freq: 620, slideTo: 260, when, length: 0.14, volume: volume * 0.7, type: 'triangle' });
+      hiss(ctx, out, { when, length: 0.07, volume, freq: 1400 });
     },
     bass(ctx, out, freq, when, length, volume) {
-      // The octave above is what a phone's small speaker can play.
       tone(ctx, out, { freq, when, length: length * 0.95, volume: volume * 0.6, type: 'triangle', attack: 0.015 });
       tone(ctx, out, { freq: freq * 2, when, length: length * 0.7, volume: volume * 0.3, type: 'triangle', attack: 0.015 });
+      // For the phones, as for the drum.
+      tone(ctx, out, { freq: freq * 6, when, length: length * 0.5, volume: volume * 0.3, type: 'triangle', attack: 0.01 });
     },
     guitar(ctx, out, freq, when, length, volume) {
-      tone(ctx, out, { freq, when, length: 0.6, volume: volume * 0.16, type: 'sawtooth' });
-      tone(ctx, out, { freq, when, length: 0.9, volume: volume * 0.2, type: 'triangle' });
+      tone(ctx, out, { freq, when, length: 0.6, volume: volume * 0.34, type: 'sawtooth' });
+      tone(ctx, out, { freq, when, length: 0.9, volume: volume * 0.3, type: 'triangle' });
     },
     bells(ctx, out, freq, when, length, volume) {
       tone(ctx, out, { freq, when, length: 1.4, volume: volume * 0.24 });

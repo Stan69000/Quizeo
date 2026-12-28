@@ -1,6 +1,8 @@
 /** What the party games share: rules first, a clock per stage, players who come and go, one message per screen. */
 
 const INTRO_MS = 60_000;
+/** Before looking again whether enough phones are back. */
+const RETRY_MS = 10_000;
 
 class PartyGame {
   /**
@@ -16,6 +18,8 @@ class PartyGame {
     this.entries = new Map();
     this.timer = null;
     this.paused = false;
+    /** So few that the game changes its rules. */
+    this.duo = this.members.size <= (rules.duo ?? 0);
     this.pick = (keep) => {
       const question = draw(kind, this.asked, keep);
       this.asked.add(question.id);
@@ -27,6 +31,8 @@ class PartyGame {
 
   /** What a player did this round. */
   blank() { return {}; }
+  /** Players without whom a round makes no sense. */
+  needs() { return 1; }
   /** Chooses the question and enters the first stage of the round. */
   begin() {}
   /** Time is up, everybody is done, or the host does not want to wait. */
@@ -79,7 +85,9 @@ class PartyGame {
   start() { this.enter('intro', INTRO_MS); }
 
   nextRound() {
-    if (this.round >= this.total) { this.room.end(); return; }
+    if (this.round >= this.total || this.members.size < this.needs()) { this.room.end(); return; }
+    this.short = this.active().length < this.needs();
+    if (this.short) { this.enter(this.stage, RETRY_MS); return; }
     this.round += 1;
     this.entries.clear();
     this.begin();
@@ -90,8 +98,22 @@ class PartyGame {
     else this.next();
   }
 
+  /** One score for all, and no podium: ranking two players who always win together makes no sense. `best`: the most a round should give. */
+  shareScore(best) {
+    this.pot = { score: 0, best: 0 };
+    this.potBest = best;
+    this.team = () => this.pot;
+  }
+
+  fillPot() {
+    const gain = Math.max(0, ...[...this.entries.values()].map((e) => e.gain));
+    this.pot = { score: this.pot.score + gain, best: this.pot.best + Math.max(this.potBest, gain) };
+    for (const p of this.members) this.entry(p).gain = gain;
+  }
+
   reveal() {
     this.score();
+    if (this.pot) this.fillPot();
     for (const [player, { gain }] of this.entries) player.score += gain;
     this.revealed += 1;
     this.enter('reveal', this.revealMs());
@@ -102,6 +124,7 @@ class PartyGame {
 
   join(player) {
     if (!this.members.has(player) && this.members.size < this.rules.max) this.members.add(player);
+    if (this.pot) player.score = this.pot.score;
   }
 
   leave(player) {
@@ -139,7 +162,7 @@ class PartyGame {
     const { kind, rules, stage, round, total, durationMs, paused, question } = this;
     return {
       game: kind, name: rules.name, stage, round, total, rounds: this.turns, question: question?.text ?? '', duration_ms: durationMs, remaining_ms: this.remaining(), paused,
-      options: [], fact: stage === 'reveal' ? question.fact ?? null : null,
+      duo: this.duo, ...(this.pot ? { together: this.pot } : {}), options: [], fact: stage === 'reveal' ? question.fact ?? null : null,
     };
   }
 
@@ -150,6 +173,7 @@ class PartyGame {
       waiting: asked.filter((p) => !this.isDone(p)).map((p) => p.name),
       done: asked.filter((p) => this.isDone(p)).map((p) => p.name),
       last: this.round >= this.total,
+      short: Boolean(this.short),
       ...(this.round ? this.forHost() : {}),
     };
   }

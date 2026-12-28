@@ -385,11 +385,54 @@
     #screen-party[data-game="chain"] { background: #ffb0a3; }
     #screen-party[data-game="world"] { background: #7fd4ff; }
     #screen-party[data-game="band"] { background: #f7c948; }
-    .band-lane { width: 100%; height: 40vh; border-radius: 20px; background: var(--ink); }
-    .band-pad { flex: 1 0 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 4px solid var(--ink); border-radius: 32px; background: #fff; color: var(--ink); font: 700 18px/1.3 var(--font); touch-action: none; user-select: none; -webkit-user-select: none; }
-    .band-pad strong { font: 700 32px/1.1 var(--display); }
+    #screen-party[data-game="sync"] { background: #d6ee5a; }
+    #screen-party[data-game="spy"] { background: #8fe0c4; }
+    #screen-party[data-game="dial"] { background: #ffc078; }
+    #screen-party[data-game="taboo"] { background: #ff9d8f; }
+    #screen-party[data-game="mime"] { background: #c3e88d; }
+    #screen-party[data-game="list"] { background: #9fd8ff; }
+    #screen-party[data-game="wolf"] { background: #b9b3ff; }
+    #screen-party[data-game="lie"] { background: #ffdc9e; }
+    #screen-party[data-game="bomb"] { background: #ff9466; }
+    .secret-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 190px; padding: 20px; border: 3px dashed #fff; border-radius: 26px; background: var(--ink); color: #fff; font: 700 18px/1.35 var(--font); text-align: center; overflow-wrap: anywhere; }
+    .secret-card.is-open { border-style: solid; border-color: var(--ink); background: #fff; color: var(--ink); }
+    .secret-card strong { font: 700 34px/1.1 var(--display); }
+    .secret-card.is-text strong { font-size: 24px; line-height: 1.25; }
+    .secret-card small { font-size: 16px; font-weight: 800; }
+    .talk-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 16px; border-radius: 26px; background: #fff; text-align: center; }
+    .talk-card strong { font: 700 38px/1.1 var(--display); overflow-wrap: anywhere; }
+    .talk-card small { margin-top: 6px; font-size: 16px; font-weight: 800; }
+    .talk-card ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; list-style: none; }
+    .talk-card li { padding: 8px; border-radius: 14px; background: #a3162a; color: #fff; font-size: 18px; font-weight: 800; overflow-wrap: anywhere; }
+    .talk-btn { min-height: 76px; padding: 12px; border: 0; border-radius: 26px; background: var(--ink); color: #fff; font: 700 28px/1.1 var(--display); }
+    .talk-btn.is-good { min-height: 110px; background: #14773d; }
+    .talk-btn.is-bad { min-height: 130px; background: #a3162a; }
+    .talk-btn.is-quiet { min-height: 60px; border: 3px solid var(--ink); background: transparent; color: var(--ink); font-size: 22px; }
+    .talk-btn.is-hot { flex: 1 0 220px; background: var(--ink); font-size: 40px; }
+    .talk-btn:disabled { opacity: 0.55; }
+    .dial-ends { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; font: 700 20px/1.15 var(--display); }
+    .dial-ends span { min-width: 0; overflow-wrap: anywhere; }
+    .dial-ends span:last-child { text-align: right; }
+    .dial-bar { position: relative; height: 84px; border-radius: 22px; background: linear-gradient(90deg, #7fb8ff, #fff 50%, #ff8a75); overflow: hidden; }
+    .dial-bar i { position: absolute; top: 0; bottom: 0; background: #ffd23f; }
+    .dial-bar .dial-near { background: #f59f00; }
+    .dial-bar .dial-hit { background: #14773d; }
+    .dial-input { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 100%; margin: 0; background: transparent; touch-action: none; }
+    .dial-input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 84px; border: 3px solid #fff; border-radius: 13px; background: var(--ink); }
+    .dial-input::-moz-range-thumb { width: 20px; height: 78px; border: 3px solid #fff; border-radius: 13px; background: var(--ink); }
+    .list-letter { align-self: center; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 24px; background: var(--ink); color: #fff; font: 700 58px/1 var(--display); }
+    .list-form { gap: 6px !important; }
+    .list-form .join-input { margin-bottom: 6px; padding-top: 11px; padding-bottom: 11px; }
+    .party-form .join-input.is-lie { background: #ffe3e0; }
+    .party-choices .option-btn.is-against { background: #a3162a; color: #fff; }
+    .party-form .join-input::placeholder { color: #75597a; opacity: 1; }
+    .band-lane { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .band-pad { position: relative; flex: 1 0 320px; overflow: hidden; border: 0; border-radius: 32px; background: var(--ink); color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
     .band-pad.is-hit { animation: band-hit 0.18s; }
-    @keyframes band-hit { from { background: #ffd23f; transform: scale(0.96); } }
+    @keyframes band-hit { from { background: #7a3a80; transform: scale(0.98); } }
+    .pad-full { font-size: 15px; font-weight: 800; }
+    .world-tricks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .world-tricks p { grid-column: 1 / -1; font-size: 17px; font-weight: 800; }
     .pad-canvas.pad-view { width: min(100%, 44vh); touch-action: auto; }
     .pad { display: flex; flex-direction: column; gap: 12px; }
     .pad-canvas { align-self: center; width: min(100%, 58vh); aspect-ratio: 1; border-radius: 20px; background: #fff; touch-action: none; }
@@ -576,6 +619,8 @@
 <script src="/drawing.js"></script>
 <script src="/instruments.js"></script>
 <script src="/band.js"></script>
+<script src="/sync.js"></script>
+<script src="/talk.js"></script>
 <script src="/party.js"></script>
 <script src="/player.js"></script>
 </body>

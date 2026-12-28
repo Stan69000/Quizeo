@@ -381,7 +381,10 @@ class Room {
     const ranked = this.ranked();
     // A game stopped before its first answer does not count.
     if (this.party ? this.party.revealed : this.lastReveal) this.addToEvening(this.party?.rules.name ?? 'Blind test', ranked);
-    if (!this.party?.team && ranked.length > 1 && (ranked[0].score > 0 || this.options.lives)) ranked[0].wins += 1;
+    if (!this.party?.team && ranked.length > 1 && (ranked[0].score > 0 || this.options.lives)) {
+      // A tie has several winners, and so has a team in Synchro.
+      for (const p of ranked) if (this.compare(p, ranked[0]) === 0) p.wins += 1;
+    }
     this.toAll('evening', this.eveningStandings());
     this.toAll('game_ended', this.finalStandings());
     const results = ranked

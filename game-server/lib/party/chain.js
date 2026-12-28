@@ -1,7 +1,8 @@
 /**
  * Le téléphone dessiné: a sentence is drawn, the drawing described, the description drawn, and so on.
  * Everybody works at the same time, each on the story of someone else, which moves on at each step.
- * Then the big screen tells the stories one by one. No score.
+ * Then the big screen tells the stories one by one. No score. For two, Quizeo writes the first sentences:
+ * otherwise the one who describes a drawing would already know the sentence.
  */
 
 const { PartyGame } = require('./game');
@@ -11,7 +12,6 @@ const { cleanText, shuffle } = require('./text');
 const WRITE_MS = 50_000;
 const DRAW_MS = 80_000;
 const MAX_STEPS = 8;
-const MAX_POINTS = 4000;
 const MAX_TEXT = 70;
 const MAX_IDEAS = 8;
 /** How long each page of a story stays, and the whole story at the end. Same in src/components/party/StoryBoard.tsx. */
@@ -24,7 +24,7 @@ class Chain extends PartyGame {
   begin() {
     this.question = { text: '' };
     this.order = shuffle(this.active());
-    this.stories = this.order.map(() => []);
+    this.stories = this.order.map(() => (this.order.length === 2 ? [{ name: 'Quizeo', text: this.pick().text }] : []));
     this.steps = Math.min(this.order.length, MAX_STEPS);
     this.step = -1;
     this.told = 0;
@@ -40,7 +40,7 @@ class Chain extends PartyGame {
       // Whoever did not send anything is skipped: the story goes on from its last page.
       const last = story.at(-1);
       const task = !last ? 'write' : last.strokes ? 'describe' : 'draw';
-      Object.assign(this.entry(player), { story, task, sheet: task === 'draw' ? new Sheet(MAX_POINTS) : null });
+      Object.assign(this.entry(player), { story, task, sheet: task === 'draw' ? new Sheet() : null });
     });
     const draws = [...this.entries.values()].some((e) => e.task === 'draw');
     this.enter(draws ? 'draw' : 'write', draws ? DRAW_MS : WRITE_MS);

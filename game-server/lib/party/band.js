@@ -1,11 +1,11 @@
 /**
- * L'orchestre: tune (try your instrument) → play → reveal. Each phone plays one instrument of the same tune,
+ * L'orchestre: tune (rehearse, without score) → play → reveal. Each phone plays one instrument of the same tune,
  * the big screen plays the others. Phones and big screen follow the server's clock. One score for all.
  */
 
 const { PartyGame } = require('./game');
 
-const TUNE_MS = 15_000;
+const TUNE_MS = 30_000;
 const REVEAL_MS = 14_000;
 /** Beats counted before the first note, and left after the last one. */
 const LEAD = 8;
@@ -64,7 +64,7 @@ class Band extends PartyGame {
     if (this.durationMs - this.remaining() < ((LEAD + expected.at) * 60_000) / this.question.bpm - 1000) return false;
     const perfect = Math.abs(off) <= PERFECT_MS;
     hits.set(note, perfect ? 1 : NEARLY);
-    this.room.toHost('party_hit', { name: player.name, note, perfect });
+    this.room.toHost('party_hit', { name: player.name, note, perfect, off });
     return false;
   }
 

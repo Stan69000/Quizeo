@@ -12,7 +12,6 @@ const PICK_MS = 15_000;
 const DRAW_MS = 80_000;
 const REVEAL_MS = 10_000;
 const LEVELS = [1, 2, 3];
-const MAX_POINTS = 12_000;
 const MAX_GUESS = 40;
 const SHOWN_GUESSES = 6;
 const FOUND = 400;
@@ -43,7 +42,7 @@ class Draw extends PartyGame {
     this.drawer = this.queue.shift();
     this.words = LEVELS.map((level) => this.pick((q) => q.level === level));
     this.question = null;
-    this.sheet = new Sheet(MAX_POINTS);
+    this.sheet = new Sheet();
     this.guesses = [];
     this.enter('pick', PICK_MS);
   }

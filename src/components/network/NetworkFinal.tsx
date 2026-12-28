@@ -30,6 +30,8 @@ const teamWord = ({ score, best }: { score: number; best: number }) =>
 export function NetworkFinal({ rankings, teams, theme, closed, together, onReplay, onChangeMusic, onEvening, onClose }: NetworkFinalProps) {
   const winners = teams.filter((t) => t.size > 0 && t.score === teams[0].score);
   const top3 = rankings.slice(0, 3);
+  /** In Synchro only teams score: ranking their members would make no sense. Same rule in game-server/public/player.js. */
+  const teamsOnly = teams.length > 0 && rankings.every((p) => p.score === teams.find((t) => t.id === p.team)?.score);
 
   return (
     <>
@@ -50,6 +52,8 @@ export function NetworkFinal({ rankings, teams, theme, closed, together, onRepla
             {together.best > 0 && <p className="net-team-score">{together.score.toLocaleString('fr')} points</p>}
             <p className="net-final-more">{together.best > 0 ? `sur ${together.best.toLocaleString('fr')} possibles, avec` : 'Avec'} {rankings.map((p) => p.name).join(', ')}</p>
           </>
+        ) : teamsOnly ? (
+          teams.map((t) => <p key={t.id} className="net-final-more"><TeamDot team={t.id} />{rankings.filter((p) => p.team === t.id).map((p) => p.name).join(', ')}</p>)
         ) : <>
         {/* Podium */}
         <div className="net-podium">
@@ -91,7 +95,7 @@ export function NetworkFinal({ rankings, teams, theme, closed, together, onRepla
       {/* Out of the scrolling part: the rematch is always in reach. */}
       <div className="net-actions net-final-actions">
         <button className="net-action-btn net-action-end" onClick={onClose}>Terminer</button>
-        {!together && <ShareImageButton className="net-action-btn net-action-end" result={{ theme, players: rankings, teams }} />}
+        {!together && !teamsOnly && <ShareImageButton className="net-action-btn net-action-end" result={{ theme, players: rankings, teams }} />}
         {!closed && onChangeMusic && <button className="net-action-btn net-action-end" onClick={onChangeMusic}>Changer la musique</button>}
         {!closed && <button className={`net-action-btn ${onEvening ? 'net-action-end' : 'net-action-next'}`} onClick={onReplay}>Rejouer avec les mêmes joueurs</button>}
         {onEvening && <button className="net-action-btn net-action-next" onClick={onEvening}>Classement de la soirée</button>}

@@ -185,7 +185,10 @@ export interface NetworkReveal {
   teams: NetworkTeam[];
 }
 
-export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band';
+export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band' | 'sync'
+  | 'spy' | 'dial' | 'taboo' | 'mime' | 'list' | 'wolf' | 'lie' | 'bomb';
+
+export type WolfRole = 'wolf' | 'seer' | 'thief' | 'watcher' | 'fool' | 'villager';
 
 export interface PartyOption {
   text: string;
@@ -202,7 +205,8 @@ export interface PartyOption {
 export interface PartyView {
   game: PartyGameId;
   name: string;
-  stage: 'intro' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal';
+  stage: 'intro' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal' | 'secret' | 'clue' | 'debate' | 'guess'
+    | 'pass' | 'talk' | 'fill' | 'check' | 'role' | 'night' | 'dawn' | 'card' | 'hot';
   round: number;
   total: number;
   /** As chosen by the host, to play again. */
@@ -216,6 +220,12 @@ export interface PartyView {
   options: PartyOption[];
   fact: string | null;
   last: boolean;
+  /** So few players that the rules change. */
+  duo?: boolean;
+  /** Waiting for phones to come back. */
+  short?: boolean;
+  /** The end of the stage is a secret. */
+  hidden?: boolean;
   /** Dessine et devine. */
   drawer?: string;
   hint?: string;
@@ -245,13 +255,41 @@ export interface PartyView {
   length?: number;
   parts?: Record<string, BandNote[]>;
   musicians?: { name: string; instrument: string }[];
+  /** Le grand écran vivant, at the end: how long each drawing is shown alone. */
+  parade?: number;
+  /** Synchro. `at` in milliseconds from the start of the stage, `seen` is false for beats played in the dark. */
+  tip?: string;
+  level?: number;
+  beat?: number;
+  notes?: { at: number; seen: boolean }[];
+  squads?: { team: number | null; names: string[]; gain?: number; gap?: number | null }[];
+  spy?: {
+    speaker: string | null; lap: number; laps: number; many: boolean; caught: string | null; order: string[];
+    word?: string; other?: string; spies?: string[]; stolen?: boolean; guess?: string | null; votes: { name: string; voters: string[] }[];
+  };
+  dial?: { left: string; right: string; giver: string; clue: string; target: number | null; guesses: { name: string; value: number; gain: number }[] };
+  /** Sans le dire, and Dis, mot, mime (with the cards left and the next way to play). */
+  cards?: {
+    speaker: string | null; speakerTeam: number; found: number; log: { text: string; how: 'found' | 'skipped' | 'buzzed'; by?: string }[];
+    left?: number; size?: number; upcoming?: { text: string; tip: string } | null;
+  };
+  list?: {
+    letter: string; categories: string[]; first: string | null; at: number; category: string | null;
+    answers: { name: string; text: string; wrong: boolean; refusals: number; gain: number }[]; rows: { name: string; gain: number }[];
+  };
+  wolf?: {
+    cast: Partial<Record<WolfRole, number>>; winners?: 'wolf' | 'village' | 'fool'; out?: string[];
+    people?: { name: string; role: WolfRole; now: WolfRole; votes: number; out: boolean }[];
+  };
+  lie?: { author: string | null; items: { text: string; lie?: boolean; voters?: string[] }[] };
+  bomb?: { holder: string; turn: number };
 }
 
 /** Points are x, y, x, y… on a square of 1000 by 1000. */
 export interface StoryPage { name: string; text?: string; strokes?: Stroke[] }
 
-/** `pokes`: how many times its author made it jump. */
-export interface Creature { id: number; name: string; strokes: Stroke[]; pokes?: number }
+/** `pokes`: how many times its author made it move, `trick`: the last way. */
+export interface Creature { id: number; name: string; strokes: Stroke[]; pokes?: number; trick?: number }
 
 export interface BandNote { at: number; keys: number[]; beats: number }
 
@@ -312,8 +350,8 @@ export type HostInMessage =
   | { type: 'party_ink'; op: 'more'; points: number[] }
   | { type: 'party_creature'; op: 'all'; creatures: Creature[] }
   | { type: 'party_creature'; op: 'add'; creature: Creature }
-  | { type: 'party_creature'; op: 'poke'; name: string }
+  | { type: 'party_creature'; op: 'poke'; name: string; trick: number }
   | { type: 'party_clock'; at: number; left: number }
-  | { type: 'party_hit'; name: string; note: number; perfect: boolean }
+  | { type: 'party_hit'; name: string; note: number; perfect: boolean; off: number }
   | { type: 'room_closed' }
   | { type: 'error'; code: string };

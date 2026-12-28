@@ -44,46 +44,60 @@ export function upTo(strokes: Stroke[], share: number): Stroke[] {
   return shown;
 }
 
-const CUTOUT = 480;
+const CUTOUT = 720;
+/** White edge around the drawing, like a sticker: a black line stays visible on a dark scenery. */
+const EDGE = 13;
 
-/** The drawing without its sheet: what is enclosed by lines is filled in white, the rest is transparent. */
+/**
+ * The drawing cut out of its sheet, without changing a line of it. What the lines enclose stays white like the sheet,
+ * even when they do not quite meet.
+ */
 export function cutOut(strokes: Stroke[]): HTMLCanvasElement {
-  const full = document.createElement('canvas');
-  full.width = full.height = CUTOUT;
-  const ctx = full.getContext('2d', { willReadFrequently: true })!;
-  ctx.setTransform(CUTOUT / 1000, 0, 0, CUTOUT / 1000, 0, 0);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  const ink = document.createElement('canvas');
+  ink.width = ink.height = CUTOUT;
+  const pen = ink.getContext('2d')!;
+  pen.setTransform(CUTOUT / 1000, 0, 0, CUTOUT / 1000, 0, 0);
+  pen.lineCap = 'round';
+  pen.lineJoin = 'round';
   for (const stroke of strokes) {
-    ctx.globalCompositeOperation = stroke.color === ERASER ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = INKS[stroke.color];
-    trace(ctx, stroke);
+    pen.globalCompositeOperation = stroke.color === ERASER ? 'destination-out' : 'source-over';
+    pen.strokeStyle = INKS[stroke.color];
+    trace(pen, stroke);
   }
-  const image = ctx.getImageData(0, 0, CUTOUT, CUTOUT);
+
+  const side = CUTOUT + EDGE * 2 + 2;
+  const full = document.createElement('canvas');
+  full.width = full.height = side;
+  const ctx = full.getContext('2d', { willReadFrequently: true })!;
+  for (let i = 0; i < 32; i++) {
+    const angle = (i / 32) * Math.PI * 2;
+    ctx.drawImage(ink, EDGE + 1 + Math.cos(angle) * EDGE, EDGE + 1 + Math.sin(angle) * EDGE);
+  }
+  ctx.drawImage(ink, EDGE + 1, EDGE + 1);
+  const image = ctx.getImageData(0, 0, side, side);
   const { data } = image;
-  const outside = new Uint8Array(CUTOUT * CUTOUT);
+  const outside = new Uint8Array(side * side);
   const queue: number[] = [];
   const visit = (x: number, y: number) => {
-    const i = y * CUTOUT + x;
-    if (x < 0 || y < 0 || x >= CUTOUT || y >= CUTOUT || outside[i] || data[i * 4 + 3] > 60) return;
+    const i = y * side + x;
+    if (x < 0 || y < 0 || x >= side || y >= side || outside[i] || data[i * 4 + 3] > 128) return;
     outside[i] = 1;
     queue.push(i);
   };
-  for (let k = 0; k < CUTOUT; k++) { visit(k, 0); visit(k, CUTOUT - 1); visit(0, k); visit(CUTOUT - 1, k); }
+  // The border is always empty, so one corner reaches all that is outside.
+  visit(0, 0);
   while (queue.length) {
     const i = queue.pop()!;
-    const [x, y] = [i % CUTOUT, Math.floor(i / CUTOUT)];
+    const [x, y] = [i % side, Math.floor(i / side)];
     visit(x + 1, y); visit(x - 1, y); visit(x, y + 1); visit(x, y - 1);
   }
-  let [left, top, right, bottom] = [CUTOUT, CUTOUT, 0, 0];
+  let [left, top, right, bottom] = [side, side, 0, 0];
   for (let i = 0; i < outside.length; i++) {
-    const alpha = data[i * 4 + 3];
-    if (outside[i] && alpha === 0) continue;
-    const [x, y] = [i % CUTOUT, Math.floor(i / CUTOUT)];
+    data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = 255;
+    if (!outside[i]) data[i * 4 + 3] = 255;
+    if (!data[i * 4 + 3]) continue;
+    const [x, y] = [i % side, Math.floor(i / side)];
     left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
-    if (outside[i]) continue;
-    for (let c = 0; c < 3; c++) data[i * 4 + c] = Math.round((data[i * 4 + c] * alpha + 255 * (255 - alpha)) / 255);
-    data[i * 4 + 3] = 255;
   }
   const cut = document.createElement('canvas');
   cut.width = Math.max(1, right - left + 1);
@@ -91,7 +105,11 @@ export function cutOut(strokes: Stroke[]): HTMLCanvasElement {
   // Everything rubbed out: nothing to show.
   if (right >= left) {
     ctx.putImageData(image, 0, 0);
+    ctx.drawImage(ink, EDGE + 1, EDGE + 1);
     cut.getContext('2d')!.drawImage(full, left, top, cut.width, cut.height, 0, 0, cut.width, cut.height);
   }
   return cut;
 }
+
+/** Half a sheet: a smaller drawing stays smaller on the big screen too. */
+export const SMALLEST = CUTOUT / 2;

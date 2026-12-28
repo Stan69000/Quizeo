@@ -7,11 +7,14 @@ import { useMenuMusic } from '../../lib/menuMusic';
 import { playCountdownSound, playPodiumSound, playRevealSound } from '../../lib/sound';
 import { REACTIONS } from '../../lib/teams';
 import { NetworkFinal } from '../network/NetworkFinal';
+import { TeamScores } from '../network/TeamScores';
 import { GAMES, GameArt, Rules } from './games';
 import { Drawing, MysteryPhoto, NumberReveal, TogetherReveal } from './PartyBoards';
 import { StoryBoard } from './StoryBoard';
 import { WorldBoard } from './WorldBoard';
 import { BandBoard } from './BandBoard';
+import { SyncBoard } from './SyncBoard';
+import { TalkBoard, isTalkGame } from './TalkBoards';
 
 interface PartyScreenProps {
   game: NetworkGame;
@@ -21,19 +24,29 @@ interface PartyScreenProps {
 }
 
 const SHOWN = 8;
-const HINT: Record<PartyGameId, string> = {
-  bluff: 'Inventez une fausse réponse', who: 'Votez en secret', number: 'Donnez un nombre, le plus proche gagne', photo: 'Répondez sur vos téléphones', draw: '',
-  together: 'Écrivez tous la même chose, sans vous parler', chain: '', world: '', band: '',
+const HINT: Partial<Record<PartyGameId, string>> = {
+  bluff: 'Inventez une fausse réponse', who: 'Votez en secret', number: 'Donnez un nombre, le plus proche gagne', photo: 'Répondez sur vos téléphones',
+  together: 'Écrivez tous la même chose, sans vous parler',
 };
 /** What comes after a reveal. */
-const NEXT: Partial<Record<PartyGameId, string>> = { chain: 'Histoire suivante', world: 'Décor suivant', band: 'Morceau suivant' };
-/** Games without a podium. */
-const isTogether = (game: PartyGameId) => ['together', 'chain', 'world', 'band'].includes(game);
+const NEXT: Partial<Record<PartyGameId, string>> = { chain: 'Histoire suivante', world: 'Décor suivant', band: 'Morceau suivant', sync: 'Niveau suivant',
+  spy: 'Manche suivante', dial: 'Manche suivante', taboo: 'Tour suivant', mime: 'Manche suivante', list: 'Lettre suivante', wolf: 'Nuit suivante', lie: 'On continue', bomb: 'Manche suivante',
+};
+/** What the host's button does while people play aloud. */
+const SKIP: Partial<Record<PartyView['stage'], string>> = {
+  tune: 'On joue !', play: 'Passer', secret: 'On commence', clue: 'C’est dit', debate: 'On vote', pass: 'C’est parti', talk: 'Fin du tour', check: 'C’est jugé', role: 'La nuit tombe', dawn: 'On en parle', card: 'C’est parti', hot: 'Faire exploser',
+};
+/** Who the room is waiting for, when it is not everybody. */
+const TURN: Partial<Record<PartyView['stage'], string>> = { pick: 'choisit un mot', clue: 'a la parole', guess: 'cherche le mot', pass: 'prend son téléphone' };
+const SAID: Partial<Record<PartyView['stage'], string>> = { intro: 'prêts', secret: 'ont vu leur mot', role: 'ont vu leur rôle', debate: 'veulent voter', dawn: 'ont lu', check: 'ont jugé', vote: 'ont voté', night: 'ont touché un prénom' };
+/** Stages that begin with a sound. */
+const RINGS = ['write', 'draw', 'vote', 'clue', 'guess', 'talk', 'fill', 'night', 'dawn', 'hot'];
 
-function nextLabel({ game, stage, last }: PartyView): string {
+function nextLabel({ game, stage, last, together }: PartyView): string {
   if (stage === 'intro') return 'Commencer';
-  if (stage === 'reveal') return !last ? NEXT[game] ?? 'Question suivante' : isTogether(game) ? 'Terminer' : 'Voir le podium';
-  return stage === 'tune' ? 'On joue !' : stage === 'play' ? 'Passer' : game === 'world' ? 'C’est fini' : 'Ne plus attendre';
+  if (stage === 'reveal') return !last ? NEXT[game] ?? 'Question suivante' : together ? 'Terminer' : 'Voir le podium';
+  if (game === 'dial') return 'Ne plus attendre';
+  return game === 'world' ? 'C’est fini' : SKIP[stage] ?? 'Ne plus attendre';
 }
 
 export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenProps) {
@@ -43,8 +56,8 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
   useMenuMusic(stage === 'intro' || stage === 'final');
 
   useEffect(() => {
-    if (stage && ['write', 'draw', 'vote'].includes(stage)) playCountdownSound(1);
-    if (stage === 'reveal' && party?.game !== 'chain') playRevealSound(true);
+    if (stage && RINGS.includes(stage)) playCountdownSound(1);
+    if (stage === 'reveal' && party && !['chain', 'bomb'].includes(party.game)) playRevealSound(true);
     if (stage === 'final') playPodiumSound();
   }, [stage, party?.round]);
 
@@ -67,7 +80,7 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
     return (
       <div className="screen quiz-screen net-screen">
         <NetworkFinal
-          rankings={state.players} teams={[]} theme={party.name} together={party.together} closed={state.closed}
+          rankings={state.players} teams={state.teams} theme={party.name} together={party.together} closed={state.closed}
           onReplay={() => send({ type: 'start_party', game: party.game, rounds: party.rounds })}
           onEvening={state.evening.games.length > 0 ? onEvening : undefined}
           onClose={onHome}
@@ -78,7 +91,7 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
 
   const asking = party.stage !== 'intro' && party.stage !== 'reveal';
   return (
-    <div className={`pg-screen pg-${party.game}`}>
+    <div className={`pg-screen pg-${party.game}`} data-stage={party.stage}>
       {state.reconnecting && <p className="net-banner" role="status">Connexion perdue, reconnexion en cours…</p>}
       <div className="net-reactions" aria-hidden="true">
         {state.reactions.map((r) => <span key={r.key} style={{ left: `${8 + ((r.key * 37) % 84)}%` }}>{REACTIONS[r.emoji]}<small>{r.name}</small></span>)}
@@ -95,8 +108,11 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
           <div>
             <h1>{GAMES[party.game].name}</h1>
             <Rules id={party.game} />
+            {party.duo && GAMES[party.game].duo && <p className="pg-duo">{GAMES[party.game].duo}</p>}
           </div>
         </div>
+      ) : isTalkGame(party.game) ? (
+        <TalkBoard key={`${party.round}-${party.stage}`} party={party} />
       ) : party.game === 'draw' ? (
         <Drawing key={party.round} party={party} strokes={state.strokes} />
       ) : party.game === 'chain' ? (
@@ -105,6 +121,8 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
         <WorldBoard key={party.round} party={party} creatures={state.creatures} />
       ) : party.game === 'band' ? (
         <BandBoard key={party.round} party={party} sync={state.sync} hits={state.hits} send={send} />
+      ) : party.game === 'sync' ? (
+        <SyncBoard key={party.round} party={party} sync={state.sync} offs={state.offs} send={send} />
       ) : party.game === 'photo' ? (
         <MysteryPhoto key={party.round} party={party} />
       ) : (
@@ -133,11 +151,16 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
   );
 }
 
-function Waiting({ party: { game, stage, waiting, done, musicians }, drawn }: { party: PartyView; drawn: number }) {
+function Waiting({ party, drawn }: { party: PartyView; drawn: number }) {
+  const { game, stage, waiting, done, musicians } = party;
   if (stage !== 'intro' && game === 'world') return <p className="pg-waiting" role="status"><strong>{drawn === 0 ? 'Envoyez vos premières créatures' : `${drawn} créature${drawn > 1 ? 's' : ''} à l’écran`}</strong></p>;
   if (stage !== 'intro' && game === 'band') return <p className="pg-waiting"><strong>{musicians?.length ?? 0} musiciens</strong></p>;
-  if (stage === 'pick') return <p className="pg-waiting" role="status"><strong>{waiting[0]} choisit un mot</strong></p>;
-  const said = stage === 'intro' ? 'prêts' : game === 'chain' ? 'ont fini' : stage === 'draw' ? 'ont trouvé' : 'ont répondu';
+  if (stage !== 'intro' && game === 'sync') return <p className="pg-waiting"><strong>Niveau {party.round} sur {party.total}</strong></p>;
+  if (stage === 'hot' || stage === 'card') return <p className="pg-waiting"><strong>Personne ne sait quand ça explose</strong></p>;
+  if (stage === 'talk') return <p className="pg-waiting"><strong>À voix haute !</strong></p>;
+  if (game === 'dial' && stage === 'clue') return <p className="pg-waiting" role="status"><strong>{waiting[0]} écrit son indice</strong></p>;
+  if (TURN[stage] && game !== 'dial') return <p className="pg-waiting" role="status"><strong>{waiting[0] ? `${waiting[0]} ${TURN[stage]}` : 'On passe au suivant'}</strong></p>;
+  const said = SAID[stage] && !(stage === 'vote' && ['bluff', 'photo'].includes(game)) ? SAID[stage] : game === 'chain' ? 'ont fini' : stage === 'draw' ? 'ont trouvé' : 'ont répondu';
   return (
     <p className="pg-waiting" role="status">
       <strong>{done.length} sur {done.length + waiting.length} {said}</strong>
@@ -155,6 +178,7 @@ function Timer({ party }: { party: PartyView }) {
     const timer = window.setInterval(() => setLeft(Math.max(0, end - performance.now())), 200);
     return () => window.clearInterval(timer);
   }, [party]);
+  if (party.hidden) return <div className="pg-timer"><span>{party.paused ? 'Pause' : 'Tic, tac…'}</span></div>;
   return (
     <div className="pg-timer" role="timer" aria-label={`${Math.ceil(left / 1000)} secondes`}>
       <i style={{ transform: `scaleX(${left / party.duration_ms})` }} />
@@ -204,9 +228,11 @@ function WhoReveal({ options }: { options: PartyOption[] }) {
 }
 
 function Scores({ game }: { game: NetworkGame }) {
-  const { together } = game.state.party ?? {};
+  const { together, squads = [], short } = game.state.party ?? {};
+  if (short) return <p className="pg-waiting" role="status"><strong>Il manque du monde : on attend le retour des téléphones</strong></p>;
   if (together && !together.best) return <p className="pg-waiting"><strong>Pas de score ici, que du plaisir</strong></p>;
   if (together) return <p className="pg-waiting"><strong>Ensemble : {together.score.toLocaleString('fr')} points</strong></p>;
+  if (squads.length > 1) return <TeamScores teams={game.state.teams} />;
   return (
     <ol className="pg-scores" aria-label="Scores">
       {game.state.players.slice(0, SHOWN).map((p) => <li key={p.name}>{p.name}<strong>{p.score.toLocaleString('fr')}</strong></li>)}
