@@ -4,22 +4,29 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { QuizTrack, QuizSettings } from '../../types';
-import { useNetworkGame } from '../../hooks/useNetworkGame';
-import { MIN_FILMS, QUESTION_LABEL, answerFor, buildQcmOptions, countFilms, pickStartOffset, pickTarget, shuffle } from '../../lib/quiz';
+import { NetworkGame } from '../../hooks/useNetworkGame';
+import { useMenuMusic } from '../../lib/menuMusic';
+import { MIN_FILMS, QUESTION_LABEL, answerFor, buildQcmOptions, countFilms, finalStretch, pickStartOffset, pickTarget, shuffle } from '../../lib/quiz';
 import { reportedTrack, usePublicUrl } from '../../lib/platform';
-import { playBuzzSound } from '../../lib/sound';
+import { playBuzzSound, playCountdownSound, playPodiumSound, playRevealSound, playWarningSound } from '../../lib/sound';
 import { REACTIONS } from '../../lib/teams';
+import { Concert } from '../PartyScene';
 import { NetworkLobby } from './NetworkLobby';
 import { NetworkGameControl } from './NetworkGameControl';
 import { NetworkFinal } from './NetworkFinal';
 
 interface NetworkQuizScreenProps {
+  game: NetworkGame;
   tracks: QuizTrack[];
   /** Indices of the tracks to play, in order. */
   order: number[];
   settings: QuizSettings;
   theme: string;
   durationSeconds: number;
+  /** Another game in the same room, with other songs. */
+  onReplay: () => void;
+  onChangeMusic: () => void;
+  onFullscreen: () => void;
   onExit: () => void;
 }
 
@@ -56,8 +63,9 @@ function loadPreview(audio: HTMLAudioElement, url: string): Promise<boolean> {
 
 const FINALE_MIN_SECONDS = 5;
 
-export function NetworkQuizScreen({ tracks, order, theme, settings, durationSeconds, onExit }: NetworkQuizScreenProps) {
-  const { state, send } = useNetworkGame(settings.serverUrl);
+export function NetworkQuizScreen({ game, tracks, order, theme, settings, durationSeconds, onReplay, onChangeMusic, onFullscreen, onExit }: NetworkQuizScreenProps) {
+  const { state, send } = game;
+  useMenuMusic(state.phase === 'lobby' || state.phase === 'final');
   const joinUrl = usePublicUrl(settings.serverUrl);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [current, setCurrent] = useState<QuizTrack | null>(null);
@@ -137,9 +145,21 @@ export function NetworkQuizScreen({ tracks, order, theme, settings, durationSeco
   const buzzedTeam = state.buzz?.team ?? 0;
   useEffect(() => { if (buzzed) playBuzzSound(buzzedTeam); }, [buzzed, buzzedTeam]);
 
+  const { countdown, reveal } = state;
+  useEffect(() => {
+    if (state.phase === 'waiting' && finalStretch(state.round, state.totalRounds)) playWarningSound();
+    if (state.phase === 'reveal') playRevealSound(Boolean(reveal?.deltas.some((d) => d.correct)));
+    if (state.phase === 'final') playPodiumSound();
+    // One sound per change of screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.phase]);
+  useEffect(() => { if (state.phase === 'countdown') playCountdownSound(countdown); }, [state.phase, countdown]);
+
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setEditing(false), [state.phase, state.round]);
   const [autoNext, setAutoNext] = useState(0);
   useEffect(() => {
-    if (!settings.jukebox || state.phase !== 'reveal' || state.reconnecting || state.paused) { setAutoNext(0); return; }
+    if (!settings.jukebox || state.phase !== 'reveal' || state.reconnecting || state.paused || editing) { setAutoNext(0); return; }
     let left = AUTO_NEXT_SECONDS;
     setAutoNext(left);
     const timer = window.setInterval(() => {
@@ -150,7 +170,7 @@ export function NetworkQuizScreen({ tracks, order, theme, settings, durationSeco
       send({ type: 'next_round' }); // the server ends the game after the last round
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [settings.jukebox, state.phase, state.round, state.reconnecting, state.paused, send]);
+  }, [settings.jukebox, state.phase, state.round, state.reconnecting, state.paused, editing, send]);
 
   const online = state.players.filter((p) => p.connected && p.lives !== 0).length;
 
@@ -164,6 +184,9 @@ export function NetworkQuizScreen({ tracks, order, theme, settings, durationSeco
         <button className="net-banner" onClick={play}>🔇 Le navigateur bloque le son. Clique ici pour l'activer.</button>
       )}
 
+      {state.round > 0 && (
+        <Concert round={state.round} cover={state.phase === 'reveal' ? current?.cover_url : null} dancing={state.phase === 'final' || ((state.phase === 'playing' || state.phase === 'reveal') && !frozen)} />
+      )}
       <div className="net-reactions" aria-hidden="true">
         {state.reactions.map((r) => (
           <span key={r.key} style={{ left: `${8 + ((r.key * 37) % 84)}%` }}>{REACTIONS[r.emoji]}<small>{r.name}</small></span>
@@ -197,11 +220,13 @@ export function NetworkQuizScreen({ tracks, order, theme, settings, durationSeco
           onConfigure={(options) => send({ type: 'configure', ...options })}
           onStart={handleStart}
           onKick={(name) => send({ type: 'kick_player', name })}
+          onChangeMusic={onChangeMusic}
+          onFullscreen={onFullscreen}
           onClose={onExit}
         />
       )}
 
-      {state.phase === 'final' && <NetworkFinal rankings={state.players} teams={state.teams} onClose={onExit} />}
+      {state.phase === 'final' && <NetworkFinal rankings={state.players} teams={state.teams} theme={theme} closed={state.closed} onReplay={onReplay} onChangeMusic={onChangeMusic} onClose={onExit} />}
 
       {(['waiting', 'countdown', 'playing', 'reveal'] as const).map((phase) => phase === state.phase && (
         <NetworkGameControl
@@ -219,6 +244,8 @@ export function NetworkQuizScreen({ tracks, order, theme, settings, durationSeco
           question={QUESTION_LABEL[target]}
           askFilm={target === 'film'}
           autoNext={autoNext}
+          editing={editing}
+          onEdit={setEditing}
           onNextRound={() => send({ type: 'next_round' })}
           onEndGame={() => send({ type: 'end_game' })}
         />

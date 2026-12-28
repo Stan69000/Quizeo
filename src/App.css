@@ -4986,11 +4986,6 @@
   text-align: center;
   transition: border-color var(--transition-fast), color var(--transition-fast);
 }
-.net-option-preview.correct {
-  border-color: var(--color-success);
-  color: var(--color-success);
-  background: var(--color-success-light);
-}
 
 /* Action buttons */
 .net-actions { display: flex; gap: clamp(8px, 0.8vw, 12px); flex-shrink: 0; }
@@ -5142,8 +5137,6 @@
 .net-screen .net-leaderboard { min-height: 0; }
 .net-screen .net-final > * { flex-shrink: 0; }
 .net-screen .net-final { width: 100%; }
-.net-screen .net-podium, .net-screen .net-final-list { max-width: 560px; }
-.net-screen .net-final .net-action-btn { flex: none; width: 100%; max-width: 560px; }
 .net-answer { justify-content: center; }
 .net-answer strong { font-size: clamp(22px, 2.6vw, 44px); }
 .net-answer span { font-size: clamp(16px, 1.6vw, 26px); }

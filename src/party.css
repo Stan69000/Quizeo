@@ -15,7 +15,7 @@ button, input, select { font-family: inherit; }
 .app-lights .party-lights { height: 64px; z-index: auto; }
 @media (min-height: 700px) {
   .app:not(:has(.qz-home, .quiz-playing, .net-game)) .app-lights { display: block; }
-  .app:not(:has(.qz-home, .quiz-playing, .net-game)) .app-container { padding-top: 68px; }
+  .app:not(:has(.qz-home, .quiz-playing, .net-game)) .app-container { padding-top: max(68px, 5.6vw); }
 }
 .app:has(.quiz-playing, .net-game) { background: var(--app-calm); }
 .app:has(.quiz-playing, .net-game)::before { display: none; }
@@ -85,8 +85,6 @@ button, input, select { font-family: inherit; }
 }
 .quiz-qcm-option:hover { background: #fff3c4; }
 .quiz-qcm-option.is-picked { background: var(--yellow); }
-.net-screen .net-option-preview.correct { background: #14773d; color: #fff; }
-.net-screen .net-options-preview:has(.correct) .net-option-preview:not(.correct) { opacity: 0.45; box-shadow: none; }
 .net-stage { font-family: var(--font-display); font-size: clamp(28px, 3.6vw, 60px); color: var(--color-text-primary); }
 .net-stage--count { font-size: clamp(140px, 30vh, 320px); color: var(--color-primary); }
 .quiz-mystery-label { font-size: clamp(24px, 2.4vw, 40px); }
@@ -128,3 +126,141 @@ button, input, select { font-family: inherit; }
   .quiz-header .btn-ghost { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
   .quiz-title { font-size: 20px; text-align: center; }
 }
+
+/*
+ * ── Online game on a big screen ──
+ * Everything grows with --u, 1% of the width of a 16:9 screen, so that a TV or a
+ * projector shows the same picture as a laptop, only bigger. max() keeps small windows readable.
+ */
+/* The other screens stop at 1600px; here the lights hang lower as the screen gets wider. */
+.app .app-container:has(> .net-screen) { max-width: none; padding: 0; }
+@media (min-height: 700px) { .app .app-container:has(> .net-screen):not(:has(.net-game)) { padding-top: max(68px, 5.6vw); } }
+.app-container > .net-screen { --u: min(1vw, 1.78vh); max-width: none; padding: max(14px, 1.6 * var(--u)) max(16px, 2.6 * var(--u)); gap: max(10px, var(--u)); }
+.net-game { gap: max(10px, 1.1 * var(--u)); }
+.net-screen .net-round-badge, .net-screen .net-join-reminder, .net-screen .net-answer-count, .net-screen .net-finale { font-size: max(14px, 1.5 * var(--u)); }
+.net-game-header { gap: 12px; flex-wrap: wrap; }
+.net-screen .net-round-badge { font-size: max(16px, 1.9 * var(--u)); }
+
+.net-screen .net-stage { flex: 1 1 0; min-height: 0; align-content: center; gap: max(10px, 1.4 * var(--u)); font-size: max(24px, 3.4 * var(--u)); text-align: center; line-height: 1.15; }
+.net-screen .net-stage p { margin: 0; }
+.net-count { font: 700 max(140px, 20 * var(--u))/1 var(--font-display); color: var(--color-primary); animation: party-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.net-stretch, .quiz-stretch {
+  max-width: 100%; margin: 0; padding: 0.5em 1em; border-radius: 0.7em; background: var(--yellow); color: var(--ink);
+  font-family: var(--font-display); font-weight: 600; animation: party-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.net-stretch { font-size: max(22px, 3 * var(--u)); }
+.quiz-stretch { font-size: clamp(20px, 2.4vw, 44px); text-align: center; }
+
+.net-timer { position: relative; width: max(130px, 19 * var(--u)); aspect-ratio: 1; margin: 0 auto; }
+.net-timer .party-record { position: absolute; inset: 7%; width: auto; height: auto; }
+.net-timer.is-stopped .party-record-disc { animation-play-state: paused; }
+.net-timer > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 5; stroke-linecap: round; }
+.net-timer > svg circle:first-child { stroke: var(--color-border-light); }
+.net-timer > svg circle:last-child { stroke: var(--color-primary); transition: stroke-dashoffset 0.1s linear; }
+.net-timer > strong {
+  position: absolute; right: -4%; bottom: 0; display: grid; place-items: center; min-width: 1.9em; height: 1.9em; border-radius: 1em;
+  background: var(--ink); color: #fff; font: 700 max(22px, 3 * var(--u))/1 var(--font-display);
+}
+.net-timer.is-urgent > svg circle:last-child { stroke: #ff6b57; }
+.net-timer.is-urgent:not(.is-stopped) > strong { background: #b3202e; animation: net-urgent 1s ease-in-out infinite; }
+@keyframes net-urgent { 50% { transform: scale(1.18); } }
+
+.net-screen .net-answer strong.is-long { font-size: max(20px, 2.2 * var(--u)); }
+.net-board { display: flex; flex-direction: column; gap: max(12px, 1.4 * var(--u)); min-height: 0; }
+.net-board-main { display: flex; flex-direction: column; gap: max(12px, 1.3 * var(--u)); min-width: 0; }
+.net-screen .net-options-preview { gap: max(10px, 0.9 * var(--u)); }
+.net-screen .net-option-preview { padding: max(12px, 1.2 * var(--u)) max(12px, 1.4 * var(--u)); font-size: max(16px, 2.1 * var(--u)); line-height: 1.2; border-radius: max(16px, 1.2 * var(--u)); }
+.net-answered { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: max(6px, 0.6 * var(--u)); min-height: max(30px, 2.8 * var(--u)); font-size: max(14px, 1.4 * var(--u)); color: var(--color-text-primary); }
+.net-answered span { padding: 0.3em 0.8em; border-radius: 2em; background: var(--yellow); color: var(--ink); font-weight: 700; animation: party-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.net-answered em { font-style: normal; font-weight: 700; }
+
+.net-game--reveal .net-board { flex: 1 1 0; overflow-y: auto; }
+.net-screen .net-leaderboard { flex: none; gap: max(6px, 0.6 * var(--u)); overflow: visible; }
+.net-screen .net-lb-row { gap: max(8px, 0.8 * var(--u)); padding: max(8px, 0.75 * var(--u)) max(12px, 1.1 * var(--u)); border-radius: max(14px, 1.1 * var(--u)); background: var(--color-bg-tertiary); }
+.net-screen .net-lb-rank { width: 1.8em; font-size: max(16px, 1.7 * var(--u)); }
+.net-screen .net-lb-name { min-width: 0; font-size: max(15px, 1.7 * var(--u)); overflow-wrap: anywhere; }
+.net-screen .net-lb-delta { font-size: max(13px, 1.4 * var(--u)); }
+.net-screen .net-lb-score { font-size: max(15px, 1.7 * var(--u)); }
+.net-screen .net-lives { font-size: 0.75em; }
+.net-screen .net-answer { gap: max(14px, 1.6 * var(--u)); justify-content: flex-start; text-align: left; }
+.net-screen .net-answer img { width: max(110px, 17 * var(--u)); height: max(110px, 17 * var(--u)); border-radius: max(12px, 1.2 * var(--u)); animation: party-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.net-screen .net-answer div { min-width: 0; overflow-wrap: anywhere; }
+.net-screen .net-answer strong { font: 700 max(22px, 3 * var(--u))/1.1 var(--font-display); }
+.net-screen .net-answer span { font-size: max(16px, 1.8 * var(--u)); }
+.net-jibe {
+  align-self: center; margin: 0; padding: 0.5em 1em; border-radius: 1em; background: #fff; color: var(--ink); text-align: center;
+  font: 600 max(18px, 2.1 * var(--u))/1.2 var(--font-display); rotate: -1.5deg; animation: party-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s both;
+}
+.net-screen .net-out, .net-screen .team-scores { font-size: max(15px, 1.5 * var(--u)); }
+.net-screen .team-scores strong { font-size: max(20px, 2.2 * var(--u)); }
+.net-screen .team-scores div { max-width: none; }
+.net-screen .net-action-btn { padding: max(12px, 1 * var(--u)); font-size: max(15px, 1.5 * var(--u)); }
+.net-screen .report { font-size: max(14px, 1.2 * var(--u)); }
+.net-screen .report button { background: var(--color-bg-tertiary); }
+
+/* Answer on the left, ranking on the right: a wide screen has the room for both. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .net-game--reveal .net-board { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: safe center; gap: max(20px, 2.6 * var(--u)); }
+}
+
+/* Concert behind the rounds */
+.party-concert { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; --party-crowd-h: 17vh; --party-back: rgba(0, 0, 0, 0.16); --party-shade: rgba(0, 0, 0, 0.3); }
+.party-concert .party-crowd { overflow: visible; }
+.party-concert > img { position: absolute; inset: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(50px) saturate(1.3); opacity: 0.38; animation: fadeIn 0.8s; }
+.party-concert > i { position: absolute; top: -12vh; left: 8%; width: 34vh; height: 135vh; opacity: 0.11; background: var(--light); clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); transform-origin: 50% 0; animation: party-light 7s ease-in-out infinite alternate; }
+.party-concert > i:nth-of-type(2) { left: 32%; animation-delay: -2.5s; animation-duration: 5.5s; }
+.party-concert > i:nth-of-type(3) { left: 52%; animation-delay: -4s; animation-duration: 6.3s; }
+.party-concert > i:nth-of-type(4) { left: 76%; animation-delay: -1s; animation-duration: 8s; }
+.party-concert:not(.is-dancing) * { animation-play-state: paused; }
+.party-concert.is-dancing .party-crowd-back, .party-concert.is-dancing .party-crowd-front { animation-duration: 0.6s; }
+:root:not([data-theme="light"]) .party-concert > img { filter: blur(50px) saturate(1.3) brightness(0.75); }
+[data-theme="light"] .party-concert > img { opacity: 0.25; }
+[data-theme="light"] .party-concert > i { opacity: 0.4; }
+@keyframes party-light { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+
+/* Podium: third, second, then first place, with the notes of playPodiumSound */
+.net-screen .net-final { gap: max(12px, 1.4 * var(--u)); }
+.net-screen .net-final-title { font-size: max(28px, 3.6 * var(--u)); }
+.net-screen .net-winner { font-size: max(20px, 2.4 * var(--u)); }
+.net-screen .net-podium { max-width: max(520px, 52 * var(--u)); }
+.net-screen .net-final-list { max-width: max(520px, 80 * var(--u)); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(260px, 30 * var(--u))), 1fr)); }
+.net-screen .net-final-more { grid-column: 1 / -1; font-size: max(15px, 1.4 * var(--u)); }
+.net-podium-slot { min-width: 0; animation: podium-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.net-podium-third { animation-delay: 0.4s; }
+.net-podium-second { animation-delay: 1.4s; }
+.net-podium-first { animation-delay: 2.8s; }
+@keyframes podium-in { from { opacity: 0; transform: translateY(40%); } }
+.net-screen .net-podium-avatar { width: max(48px, 5 * var(--u)); height: max(48px, 5 * var(--u)); font-size: max(18px, 2 * var(--u)); }
+.net-screen .net-podium-name { font-size: max(15px, 1.7 * var(--u)); }
+.net-screen .net-podium-score { font-size: max(14px, 1.5 * var(--u)); }
+.net-screen .net-podium-bar { font-size: max(24px, 3 * var(--u)); }
+.net-screen .net-podium-first .net-podium-bar { height: max(110px, 12 * var(--u)); }
+.net-screen .net-podium-second .net-podium-bar { height: max(80px, 8.5 * var(--u)); }
+.net-screen .net-podium-third .net-podium-bar { height: max(56px, 6 * var(--u)); }
+.net-final-actions { flex-wrap: wrap; justify-content: center; padding-bottom: 7px; }
+.net-screen .net-final-actions .net-action-btn { flex: 0 1 auto; width: auto; max-width: none; padding-left: 1.4em; padding-right: 1.4em; }
+
+/* Lobby */
+.net-lobby-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.net-tool { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--color-bg-tertiary); color: var(--color-text-primary); font: 600 max(15px, 1.1 * var(--u))/1 var(--font-body); cursor: pointer; }
+.net-screen .net-lobby-title { font-size: max(20px, 2.2 * var(--u)); }
+.net-screen .net-pin-block .qr-code { width: max(170px, 16 * var(--u)); height: max(170px, 16 * var(--u)); }
+.net-screen .net-pin-value { font-size: max(48px, 7 * var(--u)); }
+.net-screen .net-players-title, .net-screen .net-players-count { font-size: max(16px, 1.5 * var(--u)); }
+.net-screen .net-pin-label, .net-screen .net-pin-hint { font-size: max(16px, 1.7 * var(--u)); }
+.net-screen .net-options button { min-height: max(44px, 3 * var(--u)); font-size: max(15px, 1.35 * var(--u)); border-radius: 3em; padding: 0 1.1em; }
+.net-screen .net-players-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(200px, 18 * var(--u))), 1fr)); }
+.net-screen .net-player-name { font-size: max(15px, 1.5 * var(--u)); }
+.net-screen .net-start-btn { font-size: max(18px, 2 * var(--u)); padding: max(14px, 1.1 * var(--u)); }
+
+.music-btn.is-blocked { background: var(--yellow); color: var(--ink); animation: net-urgent 1.6s ease-in-out 3; }
+@media (max-width: 480px) { .music-btn-label { display: none; } }
+.quiz-room { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 12px 18px; border-radius: 16px; background: var(--yellow); color: var(--ink); font-size: 17px; }
+.quiz-room .btn-secondary { background: var(--ink); color: #fff; border: 0; }
+.quiz-known-names { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--color-text-secondary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .party-concert *, .net-podium-slot, .net-count, .net-stretch, .quiz-stretch, .net-jibe, .net-answered span, .net-answer img, .net-timer > strong, .music-btn { animation: none !important; }
+}
+@media (max-width: 360px) { .qz-topbar-actions { gap: 4px; } .qz-topbar-actions .qz-reports-btn { padding: 0 8px; } }
+.quiz-config-music .btn-secondary.btn-small { flex: none; width: auto; }

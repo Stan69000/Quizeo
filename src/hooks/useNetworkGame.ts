@@ -16,15 +16,20 @@ export interface NetworkGameState {
   totalRounds: number;
   countdown: number;
   answered: number;
+  /** Who has answered, in small groups only. */
+  answeredNames: string[];
   options: string[];
   reveal: NetworkReveal | null;
   paused: boolean;
   buzz: NetworkClock['buzz'];
+  clock: { duration: number; remaining: number };
   /** Opens the controls on a phone, and whether one is using them. */
   remoteKey: string;
   remote: boolean;
   reconnecting: boolean;
   error: string | null;
+  /** The server has closed the room after the podium: no rematch. */
+  closed: boolean;
 }
 
 const INITIAL_STATE: NetworkGameState = {
@@ -39,18 +44,23 @@ const INITIAL_STATE: NetworkGameState = {
   totalRounds: 0,
   countdown: 0,
   answered: 0,
+  answeredNames: [],
   options: [],
   reveal: null,
   paused: false,
   buzz: null,
+  clock: { duration: 0, remaining: 0 },
   remoteKey: '',
   remote: false,
   reconnecting: false,
   error: null,
+  closed: false,
 };
 
 const RECONNECT_DELAY_MS = 2000;
 const MAX_RECONNECTS = 25; // the server keeps the room for 60 s
+
+const clockOf = (c: NetworkClock) => ({ paused: c.paused, buzz: c.buzz, clock: { duration: c.duration_ms, remaining: c.remaining_ms } });
 
 function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
   switch (msg.type) {
@@ -69,46 +79,51 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
         finale: msg.question?.finale ?? prev.finale,
         options: msg.question?.options ?? prev.options,
         reveal: msg.reveal ?? prev.reveal,
-        paused: msg.question?.paused ?? false,
-        buzz: msg.question?.buzz ?? null,
+        ...(msg.question ? clockOf(msg.question) : { paused: false, buzz: null }),
         remoteKey: msg.remote_key,
         remote: msg.remote,
       };
+    case 'lobby':
+      return { ...prev, phase: 'lobby', round: 0, totalRounds: 0, reveal: null, options: [], finale: false };
     case 'players':
       return { ...prev, players: msg.players, teams: msg.teams, gameOptions: msg.options };
     case 'reaction':
       return { ...prev, reactions: [...prev.reactions.slice(-11), { key: (prev.reactions[prev.reactions.length - 1]?.key ?? 0) + 1, emoji: msg.emoji, name: msg.name }] };
     case 'ready_for_round':
-      return { ...prev, phase: 'waiting', round: msg.round, totalRounds: msg.total, reveal: null, answered: 0, paused: false, buzz: null };
+      return { ...prev, phase: 'waiting', round: msg.round, totalRounds: msg.total, reveal: null, answered: 0, answeredNames: [], paused: false, buzz: null };
     case 'clock':
-      return { ...prev, paused: msg.paused, buzz: msg.buzz };
+      return { ...prev, ...clockOf(msg) };
     case 'remote':
       return { ...prev, remote: msg.connected };
     case 'countdown':
       return { ...prev, phase: 'countdown', countdown: msg.n };
     case 'round_started':
-      return { ...prev, phase: 'playing', options: msg.options, finale: msg.finale, answered: 0, reveal: null, paused: false, buzz: null };
+      return { ...prev, phase: 'playing', options: msg.options, finale: msg.finale, answered: 0, answeredNames: [], reveal: null, ...clockOf(msg) };
     case 'answer_count':
-      return { ...prev, answered: msg.answered };
+      return { ...prev, answered: msg.answered, answeredNames: msg.names };
     case 'answer_revealed':
       return { ...prev, phase: 'reveal', paused: false, buzz: null, reveal: msg, players: msg.rankings, teams: msg.teams };
     case 'game_ended':
       return { ...prev, phase: 'final', players: msg.rankings, teams: msg.teams };
     case 'room_closed':
-      return prev.phase === 'final' ? prev : { ...prev, phase: 'error', error: 'ROOM_CLOSED' };
+      return prev.phase === 'final' ? { ...prev, closed: true, reconnecting: false } : { ...prev, phase: 'error', error: 'ROOM_CLOSED' };
     case 'error':
-      return { ...prev, phase: 'error', error: msg.code };
+      return prev.phase === 'final' ? { ...prev, closed: true, reconnecting: false } : { ...prev, phase: 'error', error: msg.code };
     default:
       return prev;
   }
 }
 
-/** Host side of an online game: opens a room and follows the server's state. */
-export function useNetworkGame(serverUrl: string) {
+/**
+ * Host side of the online games: opens a room and follows the server's state.
+ * The room lasts as long as `serverUrl` is set, so that several games can follow.
+ */
+export function useNetworkGame(serverUrl: string | null) {
   const [state, setState] = useState<NetworkGameState>(INITIAL_STATE);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
+    if (!serverUrl) return;
     let room: { pin: string; token: string } | null = null;
     let finished = false;
     let disposed = false;
@@ -131,14 +146,14 @@ export function useNetworkGame(serverUrl: string) {
         const msg = JSON.parse(ev.data) as HostInMessage;
         attempts = 0;
         if (msg.type === 'room_created') room = { pin: msg.pin, token: msg.token };
-        if (['game_ended', 'room_closed', 'error'].includes(msg.type)) finished = true;
+        if (['room_closed', 'error'].includes(msg.type)) finished = true;
         setState((prev) => reduce(prev, msg));
       };
 
       ws.onclose = () => {
         if (disposed || finished) return;
         if (!room || attempts >= MAX_RECONNECTS) {
-          setState((prev) => ({ ...prev, phase: 'error', error: room ? 'DISCONNECTED' : 'CONNECTION_FAILED' }));
+          setState((prev) => (prev.phase === 'final' ? { ...prev, closed: true, reconnecting: false } : { ...prev, phase: 'error', error: room ? 'DISCONNECTED' : 'CONNECTION_FAILED' }));
           return;
         }
         attempts += 1;
@@ -157,6 +172,7 @@ export function useNetworkGame(serverUrl: string) {
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'close_room' }));
       ws?.close();
       wsRef.current = null;
+      setState(INITIAL_STATE);
     };
   }, [serverUrl]);
 
@@ -166,3 +182,5 @@ export function useNetworkGame(serverUrl: string) {
 
   return { state, send };
 }
+
+export type NetworkGame = ReturnType<typeof useNetworkGame>;

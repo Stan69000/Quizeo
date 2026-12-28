@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NetworkOptions, NetworkPlayer } from '../../types';
 import { TeamDot } from './TeamScores';
 import { QrCode } from '../QrCode';
+import { MusicButton } from '../MusicButton';
 
 interface NetworkLobbyProps {
   pin: string;
@@ -15,10 +16,13 @@ interface NetworkLobbyProps {
   onConfigure: (options: NetworkOptions) => void;
   onStart: () => void;
   onKick: (name: string) => void;
+  /** Between two games of the same room. */
+  onChangeMusic: () => void;
+  onFullscreen: () => void;
   onClose: () => void;
 }
 
-export function NetworkLobby({ pin, joinUrl, remoteUrl, remote, players, rounds, options, onConfigure, onStart, onKick, onClose }: NetworkLobbyProps) {
+export function NetworkLobby({ pin, joinUrl, remoteUrl, remote, players, rounds, options, onConfigure, onStart, onKick, onChangeMusic, onFullscreen, onClose }: NetworkLobbyProps) {
   const online = players.filter((p) => p.connected);
   const [showRemote, setShowRemote] = useState(false);
 
@@ -27,6 +31,11 @@ export function NetworkLobby({ pin, joinUrl, remoteUrl, remote, players, rounds,
       <div className="net-lobby-header">
         <button className="net-back-btn" onClick={onClose} aria-label="Fermer la partie">←</button>
         <span className="net-lobby-title">Partie en ligne · {rounds} manche{rounds > 1 ? 's' : ''}</span>
+        <span className="net-lobby-tools">
+          <button className="net-tool" onClick={onChangeMusic}>Changer la musique</button>
+          <MusicButton className="net-tool" />
+          <button className="net-tool" onClick={onFullscreen}>⛶ Plein écran</button>
+        </span>
       </div>
 
       {/* One code at a time, so that nobody scans the wrong one. */}
@@ -98,7 +107,7 @@ export function NetworkLobby({ pin, joinUrl, remoteUrl, remote, players, rounds,
           online.map((p) => (
             <div key={p.name} className="net-player-row">
               <div className="net-player-avatar">{p.name.slice(0, 2).toUpperCase()}</div>
-              <div className="net-player-name"><TeamDot team={p.team} />{p.name}</div>
+              <div className="net-player-name"><TeamDot team={p.team} />{p.name}{p.wins > 0 && <small> 👑{p.wins > 1 && ` ×${p.wins}`}</small>}</div>
               <button className="net-kick-btn" onClick={() => onKick(p.name)} aria-label={`Retirer ${p.name}`}>✕</button>
             </div>
           ))

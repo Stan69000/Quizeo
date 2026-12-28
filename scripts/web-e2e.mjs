@@ -2,7 +2,7 @@
  * Plays every mode of the web version in headless Chrome, against the real Deezer API.
  *
  *   npm run test:web             all scenarios
- *   node scripts/web-e2e.mjs online   only those whose name contains "online"
+ *   node scripts/web-e2e.mjs online   only those whose name matches /online/
  *
  * Needs Google Chrome and `npm ci` in game-server/. Screenshots go to $SHOTS if set.
  */
@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -19,7 +19,7 @@ import { WebSocket as Socket } from '../game-server/node_modules/ws/wrapper.mjs'
 const PORT = Number(process.env.PORT) || 3987;
 const BASE = `http://127.0.0.1:${PORT}`;
 const CODE = 'e2e-host-code';
-const filter = process.argv[2] ?? '';
+const filter = new RegExp(process.argv[2] ?? '');
 
 const dataDir = () => mkdtempSync(join(tmpdir(), 'quizeo-e2e-'));
 const server = spawn(process.execPath, ['game-server/server.js'], {
@@ -40,11 +40,11 @@ process.on('exit', () => server.kill());
 process.on('unhandledRejection', (e) => console.log(`      (${String(e.message).split('\n')[0]})`));
 
 const scenarios = [];
-const scenario = (name, run) => { if (name.includes(filter)) scenarios.push({ name, run }); };
+const scenario = (name, run) => { if (filter.test(name)) scenarios.push({ name, run }); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 
-async function newPage(options = {}) {
+async function newPage({ music = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1024, height: 740 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
@@ -53,7 +53,9 @@ async function newPage(options = {}) {
   page.on('console', (m) => {
     if (/Content Security Policy|Warning:/.test(m.text())) page.problems.push(m.text());
   });
-  if (process.env.THEME) await page.addInitScript((theme) => localStorage.setItem('quizeo-theme', theme), process.env.THEME);
+  // Menu music only where it is tested: it costs Deezer requests.
+  if (!music) await page.addInitScript(() => { if (location.protocol !== 'about:') localStorage.setItem('quizeo-menu-music', 'off'); });
+  if (process.env.THEME) await page.addInitScript((theme) => { if (location.protocol !== 'about:') localStorage.setItem('quizeo-theme', theme); }, process.env.THEME);
   await page.addInitScript(() => {
     const Native = window.WebSocket;
     window.sockets = [];
@@ -64,8 +66,8 @@ async function newPage(options = {}) {
   return page;
 }
 
-async function hostPage() {
-  const page = await newPage();
+async function hostPage(options) {
+  const page = await newPage(options);
   await page.context().request.post(`${BASE}/api/login`, { data: { code: CODE } });
   page.on('response', async (r) => {
     if (r.url().includes('/api/playlist')) page.tracks = await r.json().catch(() => null);
@@ -83,6 +85,8 @@ async function hostPage() {
 const option = (page, text) => page.locator('.quiz-option', { hasText: text }).first().click();
 /** The rarer settings are folded away. */
 const more = (page) => page.locator('.quiz-more:not([open]) > summary').click();
+/** Rounds follow by themselves unless told otherwise. */
+const byHand = async (page) => { if (await page.locator('.quiz-more:not([open])').count()) await more(page); await option(page, 'Manuel'); };
 const launch = async (page) => { await shot(page, 'options'); await page.locator('.quiz-launch button').click(); };
 const rounds = (page, n) => page.locator('.quiz-option', { hasText: new RegExp(`^${n}$`) }).click();
 
@@ -101,6 +105,7 @@ async function start(page, mode, { target, players = 2 } = {}) {
   if (target) await option(page, target);
   await more(page);
   await option(page, 'Aucun');
+  await byHand(page);
   for (let i = 2; i < players; i++) await page.getByText('+ Ajouter un joueur').click();
   await rounds(page, 5);
   await launch(page);
@@ -288,7 +293,6 @@ scenario('local: automatic advance', async () => {
   await loadPlaylist(page);
   await option(page, 'QCM');
   await more(page);
-  await option(page, 'Automatique');
   await option(page, 'Aucun');
   await launch(page);
   await heard(page);
@@ -379,6 +383,7 @@ async function openRoom(tile, count) {
   await loadPlaylist(host, tile);
   await host.getByText('Chacun sur son téléphone').click();
   if (count) await rounds(host, count);
+  await byHand(host);
   await launch(host);
   return { host, pin: (await host.locator('.net-pin-value').innerText()).trim() };
 }
@@ -442,6 +447,7 @@ scenario('online: seven phones, five rounds', async () => {
   await sleep(1000);
   await on(phones[0], 'final');
   await shot(host, 'online-final');
+  await saved(host, () => host.getByText("Partager l'image").click());
   const loser = await host.locator('.net-final-list .net-lb-row', { hasText: 'Chloé' }).innerText();
   assert.match(norm(loser), / 0 pts$/);
   for (const p of phones) host.problems.push(...p.problems);
@@ -450,6 +456,148 @@ scenario('online: seven phones, five rounds', async () => {
 
 const filmOf = (page, track) => page.films[track.id]?.film;
 const filmButton = (page) => page.locator('.quiz-option', { hasText: '🎬 Film' });
+
+const saved = async (page, click) => {
+  const [download] = await Promise.all([page.waitForEvent('download'), click()]);
+  assert.equal(download.suggestedFilename(), 'quizeo.png');
+  const file = process.env.SHOTS ? `${process.env.SHOTS}/image-${page.viewportSize().width}.png` : join(tmpdir(), 'quizeo-e2e.png');
+  await download.saveAs(file);
+  assert.ok(statSync(file).size > 50_000, 'the picture is drawn');
+};
+
+scenario('online: three games in the same room', async () => {
+  const { host, phones: [ana, bob] } = await lobby({ names: ['Ana', 'Bob'], count: 10 });
+  await host.setViewportSize({ width: 1920, height: 1080 });
+  const pin = await host.locator('.net-pin-value').innerText();
+  await sleep(400);
+  await shot(host, 'tv-lobby');
+  await host.locator('.net-start-btn').click();
+  const firstGame = [];
+  let teased = 0;
+  for (let round = 1; round <= 7; round++) {
+    if (round === 7) {
+      await Promise.all([host.getByText('ce sont les 4 dernières chansons').waitFor(), ana.getByText('ce sont les 4 dernières chansons').waitFor()]);
+      await host.locator('.net-count').waitFor();
+      await shot(host, 'tv-stretch');
+      await shot(ana, 'phone-stretch');
+    }
+    await host.getByText(`Manche ${round} / 10`).waitFor();
+    await host.getByText('Révéler la réponse').waitFor();
+    const track = await heard(host);
+    firstGame.push(track.id);
+    await answer(ana, track.title, true);
+    await host.locator('.net-answered', { hasText: 'Ana' }).waitFor();
+    if (round === 2) { await sleep(600); await shot(host, 'tv-round'); }
+    await answer(bob, track.title, false);
+    await host.locator('.net-leaderboard').waitFor();
+    if (await host.locator('.net-jibe').count()) {
+      teased += 1;
+      await on(ana, 'reveal');
+      assert.equal(await ana.locator('#reveal-jibe').innerText(), await host.locator('.net-jibe').innerText());
+      if (teased === 2) { await sleep(1200); await shot(host, 'tv-reveal'); await shot(bob, 'phone-jibe'); }
+    }
+    await host.getByText(round === 7 ? 'Arrêter là' : 'Manche suivante').click();
+  }
+  assert.ok(teased >= 2, `${teased} teasing lines in 7 rounds`);
+  await on(ana, 'final');
+  await sleep(4000);
+  await shot(host, 'tv-final');
+  await shot(ana, 'phone-final');
+  await saved(host, () => host.getByText("Partager l'image").click());
+  await ana.evaluate(() => {
+    navigator.canShare = () => true;
+    navigator.share = async ({ files, text }) => { window.sharedPicture = [files[0].type, files[0].size, text]; };
+  });
+  await ana.locator('#share-image-btn').click();
+  const [type, size, text] = await (await ana.waitForFunction(() => window.sharedPicture)).jsonValue();
+  assert.equal(type, 'image/png');
+  assert.ok(size > 50_000);
+  assert.match(text, /1er sur 2/);
+
+  const zoe = await phone(pin, 'Zoé');
+  await zoe.getByText('Une partie vient de finir').waitFor();
+  await bob.evaluate(() => window.sockets.at(-1).close());
+  await sleep(300);
+  assert.equal(await bob.locator('#screen-final.active').count(), 1, 'the podium stays on screen');
+  await host.getByText('Rejouer avec les mêmes joueurs').click();
+  assert.equal(await host.locator('.net-pin-value').innerText(), pin);
+  await Promise.all([ana, bob, zoe].map((p) => on(p, 'lobby')));
+  await host.locator('.net-player-row', { hasText: 'Ana' }).getByText('👑').waitFor();
+  await host.getByText('Lancer la partie (3 joueurs)').click();
+  await host.getByText('Manche 1 / 10').waitFor();
+  await host.getByText('Révéler la réponse').waitFor();
+  const track = await heard(host);
+  assert.ok(!firstGame.includes(track.id), 'other songs than in the first game');
+  await Promise.all([answer(ana, track.title, true), answer(bob, track.title, false), answer(zoe, track.title, false)]);
+  await host.locator('.net-leaderboard').waitFor();
+  assert.ok(await scoreOf(host, 'Ana') <= 1500, 'scores start again from zero');
+  await host.getByText('Arrêter là').click();
+
+  await host.getByText('Changer la musique').click();
+  await host.locator('.quiz-suggested-tile', { hasText: 'Disney' }).click();
+  await host.locator('.quiz-search-result').first().click();
+  await host.getByText(`La salle ${pin} reste ouverte : 3 joueurs en attente`).waitFor();
+  await shot(host, 'room-kept');
+  await host.getByText('Retrouver les joueurs').click();
+  assert.equal(await host.locator('.net-pin-value').innerText(), pin);
+  await host.getByText('Lancer la partie (3 joueurs)').click();
+  await on(zoe, 'game');
+  host.problems.push(...ana.problems, ...bob.problems, ...zoe.problems);
+  return host;
+});
+
+scenario('names: first names are offered again', async () => {
+  const ana = await newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  const { host, phones: [bob] } = await lobby({ names: ['Bob'] });
+  const pin = await host.locator('.net-pin-value').innerText();
+  for (const name of ['Ana', 'Papa']) {
+    await ana.goto(`${BASE}/?pin=${pin}`);
+    await ana.fill('#input-name', name);
+    await ana.click('#btn-join');
+    await on(ana, 'lobby');
+  }
+  await ana.reload();
+  assert.equal(await ana.inputValue('#input-name'), 'Papa');
+  await ana.locator('.name-btn', { hasText: 'Ana' }).tap();
+  await shot(ana, 'phone-names');
+  await ana.click('#btn-join');
+  await ana.locator('#lobby-name', { hasText: 'Ana' }).waitFor();
+
+  await host.getByLabel('Fermer la partie').click();
+  await option(host, 'Multi-joueurs');
+  await host.locator('.quiz-player-name').first().fill('Mamie');
+  await launch(host);
+  await host.reload();
+  await loadPlaylist(host);
+  await option(host, 'Multi-joueurs');
+  await host.getByText('+ Mamie').click();
+  assert.equal(await host.locator('.quiz-player-name').first().inputValue(), 'Mamie');
+  await shot(host, 'names-local');
+  host.problems.push(...ana.problems, ...bob.problems);
+  return host;
+});
+
+scenario('home: music in the menus, silence during a round', async () => {
+  const page = await hostPage({ music: true });
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    window.menuAudio = new Set();
+    HTMLMediaElement.prototype.play = function patched() { if (!this.isConnected) window.menuAudio.add(this); return play.call(this); };
+  });
+  const playing = () => page.waitForFunction(() => [...window.menuAudio].some((a) => !a.paused && a.currentTime > 0.2 && a.volume > 0.3));
+  const silent = () => page.waitForFunction(() => [...window.menuAudio].every((a) => a.paused));
+  await page.locator('.music-btn', { hasText: '🔊' }).click();
+  await silent();
+  await page.locator('.music-btn', { hasText: '🔇' }).click();
+  await playing();
+  await loadPlaylist(page);
+  await playing();
+  await option(page, 'QCM');
+  await launch(page);
+  await silent();
+  await heard(page);
+  return page;
+});
 
 scenario('film: multiple choice, without the poster', async () => {
   const page = await hostPage();
@@ -525,8 +673,6 @@ scenario('film: online, rounds follow by themselves', async () => {
   await loadPlaylist(host);
   await filmButton(host).click();
   await host.getByText('Chacun sur son téléphone').click();
-  await more(host);
-  await option(host, 'Automatique');
   await rounds(host, 5);
   await launch(host);
   const ana = await phone((await host.locator('.net-pin-value').innerText()).trim(), 'Ana');
@@ -564,6 +710,7 @@ async function lobby({ tile = 'Musiques de films', count = 5, names, target, opt
   if (target) await host.locator('.quiz-option:enabled', { hasText: target }).click();
   await host.getByText('Chacun sur son téléphone').click();
   await rounds(host, count);
+  await byHand(host);
   await launch(host);
   const pin = (await host.locator('.net-pin-value').innerText()).trim();
   const phones = [];
@@ -760,6 +907,7 @@ scenario('mixed: the question changes from one track to the next', async () => {
   await option(page, 'QCM');
   await more(page);
   await option(page, 'Aucun');
+  await byHand(page);
   await rounds(page, 10);
   await launch(page);
   const asked = new Set();
@@ -824,6 +972,7 @@ scenario('profiles: progress is kept only when asked, and can be erased', async 
   await loadPlaylist(host, 'Disney');
   await host.getByText('Chacun sur son téléphone').click();
   await rounds(host, 5);
+  await byHand(host);
   await launch(host);
   const pin = (await host.locator('.net-pin-value').innerText()).trim();
   const bob = await phone(pin, 'Bob');
@@ -894,7 +1043,7 @@ scenario('share: the QR code opens a score page', async () => {
   await mobile.goto(`${BASE}/score#s=290&m=2100&c=5&n=10`);
   await mobile.getByText('sur 2 100 · 5 / 10 bonnes réponses').or(mobile.getByText(/5 \/ 10 bonnes réponses/)).first().waitFor();
   await shot(mobile, 'score');
-  await mobile.getByRole('button', { name: 'Partager' }).click();
+  await mobile.getByRole('button', { name: 'Partager', exact: true }).click();
   await mobile.goto('about:blank');
   await mobile.goto(`${BASE}/score#j=${encodeURIComponent('<img src=x onerror=alert(1)>~5')}`);
   await mobile.getByText('<img src=x').first().waitFor();

@@ -1,7 +1,9 @@
 /**
  * Multiplayer rooms.
  *
- * lobby → [waiting → countdown → playing → reveal]* → final
+ * lobby → [waiting → countdown → playing → reveal]* → final → lobby…
+ *
+ * After a game the host can go back to the lobby: same code, same players, scores at zero.
  *
  * The server owns the clock: answers are timed on arrival, never with the
  * phone's own time, which can be wrong or forged. The clock stops while the
@@ -14,6 +16,7 @@
 const crypto = require('crypto');
 const { WebSocket } = require('ws');
 const { createLimiter } = require('./auth');
+const { createJibes } = require('./jibes');
 const { cleanTrack, text, KINDS } = require('./reports');
 
 const MAX_PLAYERS = 100;
@@ -21,7 +24,7 @@ const MAX_ROOMS = 100;
 const MAX_ROUNDS = 100;
 const ROOM_TTL_MS = 4 * 60 * 60 * 1000;
 const HOST_GRACE_MS = 60_000;
-const FINAL_TTL_MS = 10 * 60 * 1000;
+const FINAL_TTL_MS = 30 * 60 * 1000;
 const COUNTDOWN_SECONDS = 3;
 const PING_MS = 5000;
 const MAX_LATENCY_CREDIT_MS = 300;
@@ -32,6 +35,8 @@ const MAX_STREAK_MULTIPLIER = 2;
 const TEAM_CHOICES = [0, 2, 3, 4];
 const REACTIONS = 6;
 const REACTION_SPACING_MS = 400;
+/** Beyond that, the big screen only counts the answers. */
+const MAX_NAMED_ANSWERS = 24;
 const LIVES = 3;
 const BUZZ_LOCK_MS = 5000;
 const MAX_ADJUSTMENT = 5000;
@@ -57,6 +62,13 @@ function parse(data) {
   } catch { return {}; }
 }
 
+/** What a player starts every game with. */
+const freshGame = () => ({
+  score: 0, streak: 0, bestStreak: 0, history: [], answer: null, elapsed: 0,
+  jokers: { fifty: true, double: true }, hidden: [], doubled: false, reported: false,
+  lives: null, out: null, lockedUntil: 0, missed: false, exempt: false, spectator: false,
+});
+
 class Room {
   constructor(pin) {
     this.pin = pin;
@@ -77,6 +89,7 @@ class Room {
     this.buzz = null;
     this.versus = false;
     this.lastReveal = null;
+    this.jibe = createJibes();
     this.timer = null;
     this.hostTimer = null;
     this.ttlTimer = setTimeout(() => this.destroy(), ROOM_TTL_MS);
@@ -101,7 +114,7 @@ class Room {
 
   rankings() {
     return this.ranked()
-      .map((p, i) => ({ rank: i + 1, name: p.name, score: p.score, streak: p.streak, team: p.team, lives: p.lives, out: p.out, connected: Boolean(p.ws) }));
+      .map((p, i) => ({ rank: i + 1, name: p.name, score: p.score, streak: p.streak, team: p.team, wins: p.wins, lives: p.lives, out: p.out, connected: Boolean(p.ws) }));
   }
 
   /** With lives, whoever stayed in longest comes first, whatever the points. */
@@ -240,6 +253,8 @@ class Room {
     if (this.phase !== 'playing') return;
     clearTimeout(this.timer);
     Object.assign(this, { phase: 'reveal', paused: false, buzz: null, frozenAt: 0 });
+    const before = this.ranked().map((p) => p.name);
+    const streaks = new Map([...this.players.values()].map((p) => [p, p.streak]));
     const deltas = [...this.players.values()].filter((p) => !p.spectator).map((p) => {
       const correct = p.answer === this.question.correctIndex;
       const delta = correct ? this.score(p) : 0;
@@ -251,7 +266,12 @@ class Room {
       if (!this.options.buzzer && !correct && !p.exempt) this.loseLife(p);
       return { name: p.name, delta, correct, tried: !this.options.buzzer || correct || p.missed };
     });
-    this.lastReveal = { correct_index: this.question.correctIndex, deltas, buzzer: this.options.buzzer, out: [...this.players.values()].filter((p) => p.out === this.round).map((p) => p.name), over: this.isLast(), ...this.standings() };
+    const jibe = this.jibe(this.ranked().map((p) => {
+      const own = deltas.find((d) => d.name === p.name);
+      const correct = own?.correct ?? false;
+      return { name: p.name, score: p.score, correct, tried: own?.tried ?? false, ms: p.elapsed, streak: p.streak, lost: correct ? 0 : streaks.get(p), alive: p.lives !== 0 };
+    }), before, this.round);
+    this.lastReveal = { jibe, correct_index: this.question.correctIndex, deltas, buzzer: this.options.buzzer, out: [...this.players.values()].filter((p) => p.out === this.round).map((p) => p.name), over: this.isLast(), ...this.standings() };
     this.toAll('answer_revealed', this.lastReveal);
   }
 
@@ -302,22 +322,36 @@ class Room {
   revealIfEveryoneAnswered() {
     if (this.phase !== 'playing' || this.options.buzzer) return;
     const active = this.connected().filter((p) => p.lives !== 0);
-    const answered = active.filter((p) => p.answer !== null).length;
-    send(this.hostWs, 'answer_count', { answered, total: active.length });
-    if (active.length > 0 && answered === active.length) this.reveal();
+    const answered = active.filter((p) => p.answer !== null);
+    send(this.hostWs, 'answer_count', { answered: answered.length, names: active.length <= MAX_NAMED_ANSWERS ? answered.map((p) => p.name) : [] });
+    if (active.length > 0 && answered.length === active.length) this.reveal();
   }
 
   end() {
     if (this.phase === 'final') return;
     clearTimeout(this.timer);
     this.phase = 'final';
-    this.toAll('game_ended', this.standings());
     const ranked = this.ranked();
+    if (ranked.length > 1 && (ranked[0].score > 0 || this.options.lives)) ranked[0].wins += 1;
+    this.toAll('game_ended', this.finalStandings());
     const results = ranked
       .map((p, i) => ({ key: p.profileKey, name: p.name, score: p.score, rank: i + 1, bestStreak: p.bestStreak, rounds: p.history }))
       .filter((r) => r.key && r.rounds.length > 0);
     if (results.length) gameOver({ theme: this.theme, players: ranked.length, results });
     this.timer = setTimeout(() => this.destroy(), FINAL_TTL_MS);
+  }
+
+  finalStandings() { return { ...this.standings(), theme: this.theme }; }
+
+  newGame() {
+    if (this.phase !== 'final') return;
+    clearTimeout(this.timer);
+    clearTimeout(this.ttlTimer);
+    this.ttlTimer = setTimeout(() => this.destroy(), ROOM_TTL_MS);
+    Object.assign(this, { phase: 'lobby', round: 0, totalRounds: 0, question: null, lastReveal: null, buzz: null, paused: false, versus: false, jibe: createJibes() });
+    for (const p of this.players.values()) Object.assign(p, freshGame());
+    this.toAll('lobby');
+    this.playersChanged();
   }
 
   // ── Host ──────────────────────────────────────────────────────────────────
@@ -410,6 +444,7 @@ class Room {
       case 'skip_round': this.skip(); break;
       case 'adjust_score': this.adjustScore(msg.name, msg.delta); break;
       case 'end_game': this.end(); break;
+      case 'new_game': this.newGame(); break;
       case 'close_room': this.destroy(); break;
       case 'kick_player': {
         const player = this.players.get(msg.name);
@@ -482,7 +517,7 @@ class Room {
     const { ws } = player;
     if (this.phase === 'lobby') send(ws, 'lobby');
     else if (this.phase === 'playing') send(ws, 'round_started', { ...this.roundPayload(), answered: player.answer, ...this.playerState(player) });
-    else if (this.phase === 'final') send(ws, 'game_ended', this.standings());
+    else if (this.phase === 'final') send(ws, 'game_ended', this.finalStandings());
     else if (this.phase !== 'countdown') send(ws, 'scoreboard', this.standings());
   }
 
@@ -591,10 +626,10 @@ function connectPlayer(ws, params, ip) {
   // No head start for latecomers, and no life lost on a question already under way.
   const started = room.options.lives && room.phase !== 'lobby';
   const lives = started ? Math.min(LIVES, ...room.alive().map((p) => p.lives)) : null;
-  const player = { name, token: newToken(), ws: null, score: 0, streak: 0, answer: null, elapsed: 0, latency: 0, pingSentAt: 0, reactedAt: 0,
-    team: null, jokers: { fifty: true, double: true }, hidden: [], doubled: false, reported: false,
-    profileKey: null, bestStreak: 0, history: [],
-    lives, out: null, lockedUntil: 0, missed: false, exempt: room.phase === 'playing', spectator: false };
+  const player = {
+    ...freshGame(), name, token: newToken(), ws: null, latency: 0, pingSentAt: 0, reactedAt: 0,
+    team: null, profileKey: null, wins: 0, lives, exempt: room.phase === 'playing',
+  };
   room.joinSmallestTeam(player);
   room.players.set(name, player);
   if (room.players.size > 1) room.versus = true;

@@ -94,6 +94,12 @@ Same React app without Tauri, served by `game-server/` with the multiplayer room
 - Room options: buzzers (first to buzz answers aloud, host judges, a wrong answer locks for 5 s), three lives (excludes teams), jokers (exclude buzzers). The server clock freezes during a pause or an answer
 - `/animateur` turns a phone into the host's remote (`animateur.js`), opened by a QR code holding a per-room key. It alone gets the answer before the reveal, and may only send `REMOTE_COMMANDS`
 - Players have no account: a random key on the phone identifies a profile, the server keeps only its hash. Profiles unused for a year are erased
+- A room outlives its game: after the podium the host replays or changes the music (`new_game`), same code, same phones. It closes after 30 min on the podium
+- `jibes.js` writes the teasing line of each reveal: no gendered agreement, no elision before a name, never the same person or kind twice in a row
+- `result-image.js` draws the picture of the results for the phones and for the host app, so the Docker build stage copies it too
+- `src/lib/menuMusic.ts` plays excerpts in the menus, never during a round. Browsers block it until the first click
+- Rounds follow by themselves by default. Songs already heard come last in the next games
+- Online screens are sized with `--u` (`.net-screen` in `src/party.css`), so that they fill a TV
 - Track info is sent to the server with each round for reports, never to the players before the reveal
 - Spotify is not an option: its developer policy forbids games and quizzes
 - Not on the web: downloads, full songs, cinema mode (all need `yt-dlp`)

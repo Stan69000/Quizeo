@@ -11,29 +11,58 @@ function getAudioCtx(): AudioContext {
   return _sharedAudioCtx;
 }
 
-export function playBuzzSound(playerIndex: number) {
+interface Note { freq: number; at?: number; dur: number; type?: OscillatorType; volume?: number }
+
+function playNotes(notes: Note[]) {
   try {
     const ctx = getAudioCtx();
-    const configs: Array<{ freq: number; times: number[]; dur: number }> = [
-      { freq: 880, times: [0],              dur: 0.18 }, // high single
-      { freq: 330, times: [0],              dur: 0.25 }, // low single
-      { freq: 660, times: [0, 0.12],        dur: 0.10 }, // double
-      { freq: 550, times: [0, 0.10, 0.20],  dur: 0.08 }, // triple
-    ];
-    const { freq, times, dur } = configs[playerIndex % configs.length];
-    times.forEach((t) => {
-      const osc  = ctx.createOscillator();
+    for (const { freq, at = 0, dur, type = 'sine', volume = 0.28 } of notes) {
+      const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.frequency.value = freq;
-      osc.type = 'sine';
-      gain.gain.setValueAtTime(0.28, ctx.currentTime + t);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + dur);
-      osc.start(ctx.currentTime + t);
-      osc.stop(ctx.currentTime + t + dur + 0.01);
-    });
+      osc.type = type;
+      gain.gain.setValueAtTime(volume, ctx.currentTime + at);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + at + dur);
+      osc.start(ctx.currentTime + at);
+      osc.stop(ctx.currentTime + at + dur + 0.01);
+    }
   } catch {
     // AudioContext unavailable — silent failure
   }
+}
+
+const BUZZES = [
+  { freq: 880, times: [0], dur: 0.18 },
+  { freq: 330, times: [0], dur: 0.25 },
+  { freq: 660, times: [0, 0.12], dur: 0.1 },
+  { freq: 550, times: [0, 0.1, 0.2], dur: 0.08 },
+];
+
+export function playBuzzSound(playerIndex: number) {
+  const { freq, times, dur } = BUZZES[playerIndex % BUZZES.length];
+  playNotes(times.map((at) => ({ freq, at, dur })));
+}
+
+/** One beep per second, the last one higher. */
+export const playCountdownSound = (n: number) => playNotes([{ freq: n === 1 ? 880 : 587, dur: 0.22, type: 'triangle' }]);
+
+/** Short, because the song goes on underneath. */
+export const playRevealSound = (someoneFound: boolean) => playNotes(someoneFound
+  ? [523, 659, 784, 1047].map((freq, i) => ({ freq, at: i * 0.07, dur: 0.3, type: 'triangle', volume: 0.2 }))
+  : [311, 294, 277].map((freq, i) => ({ freq, at: i * 0.16, dur: 0.28, type: 'triangle', volume: 0.2 })));
+
+/** Two low notes: the end is near. */
+export const playWarningSound = () => playNotes([0, 0.25].map((at) => ({ freq: 220, at, dur: 0.22, type: 'sawtooth', volume: 0.1 })));
+
+/** Third, second, then first place, on the same beat as the podium in party.css. */
+export function playPodiumSound() {
+  const chord = (at: number, notes: number[], dur: number): Note[] => notes.map((freq) => ({ freq, at, dur, type: 'triangle', volume: 0.12 }));
+  playNotes([
+    ...chord(0.4, [262, 330], 0.5),
+    ...chord(1.4, [330, 392], 0.5),
+    ...[0, 0.14, 0.28].flatMap((d) => chord(2.4 + d, [392, 523], 0.13)),
+    ...chord(2.84, [523, 659, 784, 1047], 1.6),
+  ]);
 }

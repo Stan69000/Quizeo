@@ -10,7 +10,13 @@ const state = {
   answer: null,
   timerRaf: null,
   revealTimer: null,
+  /** Nothing left to reconnect to. */
   over: false,
+  /** On the podium: the next game may start in the same room. */
+  ended: false,
+  /** Arrived on the podium of a game played without this phone. */
+  early: false,
+  result: null,
   shareText: '',
   buzzer: false,
   buzzed: false,
@@ -75,6 +81,35 @@ inputPin.addEventListener('keydown', e => { if (e.key === 'Enter') inputName.foc
 inputName.addEventListener('keydown', e => { if (e.key === 'Enter' && !btnJoin.disabled) joinRoom(); });
 btnJoin.addEventListener('click', joinRoom);
 
+// First names already used on this phone, latest first.
+const NAMES_KEY = 'quizeo:names';
+const NAMES_MAX = 6;
+
+function knownNames() {
+  try {
+    const names = JSON.parse(localStorage.getItem(NAMES_KEY) || '[]');
+    return Array.isArray(names) ? names.filter(n => typeof n === 'string') : [];
+  } catch { return []; }
+}
+
+function rememberName(name) {
+  try {
+    localStorage.setItem(NAMES_KEY, JSON.stringify([name, ...knownNames().filter(n => n !== name)].slice(0, NAMES_MAX)));
+  } catch { /* private browsing */ }
+}
+
+function offerNames() {
+  const names = knownNames();
+  if (!inputName.value && names[0]) inputName.value = names[0];
+  document.getElementById('known-names').replaceChildren(...(names.length > 1 ? names : []).map(name => {
+    const btn = el('button', 'name-btn', name);
+    btn.type = 'button';
+    btn.addEventListener('click', () => { inputName.value = name; updateJoinBtn(); });
+    return btn;
+  }));
+  updateJoinBtn();
+}
+
 function setError(msg) {
   setText(joinError, msg);
   btnJoin.disabled = false;
@@ -90,6 +125,8 @@ function joinRoom() {
   state.pin  = pin;
   state.name = name;
   state.over = false;
+  state.ended = false;
+  state.early = false;
   state.token = loadToken();
   setText(joinError, '');
   btnJoin.disabled = true;
@@ -128,6 +165,7 @@ function connect() {
       if (!joinError.textContent) setError('Connexion impossible. Réessaie.');
       return;
     }
+    if (state.ended || state.early) { setTimeout(connect, 3000); return; }
     showWait('Déconnecté', 'Reconnexion en cours…');
     setTimeout(connect, 2000);
   });
@@ -136,7 +174,7 @@ function connect() {
 // Phones drop the connection while locked: come back as soon as the page is visible.
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.ws?.readyState === WebSocket.CLOSED && !state.over
-      && document.getElementById('screen-wait').classList.contains('active')) connect();
+      && (state.ended || document.getElementById('screen-wait').classList.contains('active'))) connect();
 });
 
 function wsSend(type, payload) {
@@ -153,10 +191,13 @@ function handleMessage(msg) {
       state.name = msg.name;
       state.score = msg.score;
       state.streak = msg.streak;
+      state.early = false;
       saveToken(msg.token);
+      rememberName(msg.name);
       wsSend('keep_progress', { key: inputKeep.checked ? profileKey.get() || profileKey.create() : null });
       break;
     case 'lobby':
+      state.ended = false;
       showLobby();
       break;
     case 'players':
@@ -165,7 +206,7 @@ function handleMessage(msg) {
       renderTeamPicker(msg);
       break;
     case 'countdown':
-      showCountdown(msg.n);
+      showCountdown(msg);
       break;
     case 'round_started':
       state.answer = msg.answered ?? null;
@@ -184,8 +225,9 @@ function handleMessage(msg) {
       showScoreboard(msg.rankings);
       break;
     case 'game_ended':
-      state.over = true;
-      showFinal(msg);
+      // A phone that comes back finds the podium as it left it.
+      if (!state.ended) showFinal(msg);
+      state.ended = true;
       break;
     case 'ping':
       wsSend('pong');
@@ -198,9 +240,11 @@ function handleMessage(msg) {
     case 'room_closed':
       if (state.over) break;
       state.over = true;
+      if (state.ended) break;
       showWait('Partie terminée', "L'hôte a fermé la partie.");
       break;
     case 'host_disconnected':
+      if (state.ended) break;
       showWait('Hôte déconnecté', "En attente du retour de l'hôte…");
       break;
     case 'error':
@@ -210,11 +254,20 @@ function handleMessage(msg) {
 }
 
 function handleServerError(code) {
+  if (code === 'GAME_OVER') {
+    state.early = true;
+    showWait('Une partie vient de finir', "Tu entreras dans la prochaine dès que l'hôte la lance.");
+    return;
+  }
+  // The room closed while the podium was on screen: leave it there.
+  if (state.ended && code === 'ROOM_NOT_FOUND') { state.over = true; saveToken(null); return; }
+  // The next game started without this phone, which was asleep: come in as a latecomer.
+  if (state.ended && code === 'REMOVED') { saveToken(null); return; }
+  state.ended = false;
   const msgs = {
     ROOM_NOT_FOUND: 'Partie introuvable. Vérifie le code.',
     ROOM_FULL:      'La partie est complète.',
     NAME_TAKEN:     'Ce prénom est déjà pris dans cette partie.',
-    GAME_OVER:      'Cette partie est terminée.',
     REMOVED:        "Tu n'es plus dans cette partie. Tu peux la rejoindre à nouveau.",
     RATE_LIMITED:   'Trop de tentatives. Réessaie dans une minute.',
     INVALID_NAME:   'Prénom invalide.',
@@ -285,7 +338,17 @@ function appendLobbyPlayer({ name, team }, isMe) {
 
 // ── Countdown ───────────────────────────────────────────────────────────────
 
-function showCountdown(n) {
+/** Same rule as finalStretch in src/lib/quiz.ts. */
+function finalStretch(round, total) {
+  if (total >= 8 && total - round === 3) return '⚠️ Attention, ce sont les 4 dernières chansons !';
+  return total > 1 && round === total ? 'Dernière chanson !' : '';
+}
+
+function showCountdown({ n, round, total }) {
+  const stretch = finalStretch(round, total);
+  const label = document.getElementById('countdown-label');
+  setText(label, stretch || "C'est parti !");
+  label.classList.toggle('stretch', Boolean(stretch));
   const numEl = document.getElementById('countdown-number');
   numEl.style.animation = 'none';
   numEl.offsetHeight; // reflow to restart animation
@@ -484,6 +547,14 @@ function showReveal(msg) {
       streakBadge.classList.remove('visible');
     }
 
+    const jibe = document.getElementById('reveal-jibe');
+    setText(jibe, msg.jibe || '');
+    jibe.hidden = !msg.jibe;
+    const screen = document.getElementById('screen-reveal');
+    screen.classList.toggle('good', correct);
+    screen.classList.toggle('bad', !correct && !watched);
+    navigator.vibrate?.(correct ? [60, 40, 60] : watched ? 0 : 200);
+
     resetReport();
     if (correct) spawnConfetti();
     showScreen('reveal');
@@ -524,6 +595,9 @@ reportBtn.addEventListener('click', () => { reportBtn.hidden = true; reportChoic
 
 const shareBtn = document.getElementById('share-btn');
 shareBtn.addEventListener('click', () => shareText(state.shareText, shareBtn));
+
+const shareImageBtn = document.getElementById('share-image-btn');
+shareImageBtn.addEventListener('click', () => shareResult(state.result, shareImageBtn));
 
 function spawnConfetti() {
   const colors = ['#ffd23f', '#1fd1c1', '#ffffff', '#ff8fb8', '#ff9f1c'];
@@ -575,15 +649,21 @@ function showScoreboard(rankings) {
 
 // ── Final ────────────────────────────────────────────────────────────────────
 
-function showFinal({ rankings, teams }) {
+function showFinal({ rankings, teams, theme }) {
   const rank = rankings.findIndex(r => r.name === state.name) + 1;
   const mine = rankings[rank - 1];
   if (mine) {
     state.shareText = '🎵 Blind test Quizeo : ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length
       + ' avec ' + mine.score.toLocaleString('fr') + ' pts !';
+    state.result = {
+      headline: mine.name + (rank === 1 ? ' gagne la partie !' : ' termine ' + rank + 'e sur ' + rankings.length),
+      detail: [theme, mine.score.toLocaleString('fr') + ' pts'].filter(Boolean).join(' · '),
+      players: rankings, me: mine.name, text: state.shareText,
+    };
   }
   setText(document.getElementById('final-place'), mine ? 'Tu termines ' + (rank === 1 ? '1er' : rank + 'e') + ' sur ' + rankings.length : '');
   shareBtn.hidden = !mine;
+  shareImageBtn.hidden = !mine;
   document.getElementById('final-profile').hidden = !(inputKeep.checked && profileKey.get());
   document.getElementById('final-teams').replaceChildren(...teams.filter(t => t.size > 0).map((t, i) => {
     const row = el('div', 'score-row' + (mine?.team === t.id ? ' me' : ''));
@@ -639,5 +719,6 @@ function showWait(title, sub) {
 const linkedPin = new URLSearchParams(location.search).get('pin');
 if (/^\d{6}$/.test(linkedPin || '')) {
   inputPin.value = linkedPin;
-  inputName.focus();
 }
+offerNames();
+if (linkedPin && !inputName.value) inputName.focus();
