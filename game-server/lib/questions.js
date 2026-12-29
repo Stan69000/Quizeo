@@ -22,6 +22,7 @@ const QUESTIONS = {
   mime: withIds(require('./questions/mime')),
   list: withIds(require('./questions/list')),
   bomb: withIds(require('./questions/bomb')),
+  crazy: withIds(require('./questions/crazy')),
 };
 
 function createDecks(dir) {

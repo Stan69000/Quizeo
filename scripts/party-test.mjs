@@ -12,6 +12,8 @@ const { cleanBluff, isTruth, sameAnswer, matchWord, readNumber, sameKey } = requ
 const { startsWith } = require('../game-server/lib/party/list.js');
 const { rolesFor } = require('../game-server/lib/party/wolf.js');
 const { Sheet } = require('../game-server/lib/party/sheet.js');
+const { makeScene, KINDS, COLOURS } = require('../game-server/lib/party/lynx.js');
+const { MONSTER_PARTS } = require('../game-server/public/models.js');
 const { QUESTIONS, createDecks } = require('../game-server/lib/questions.js');
 
 const { bluff, who, number, photo, together, chain, band, draw: words } = QUESTIONS;
@@ -326,8 +328,8 @@ assert.ok(sameAnswer('Des fraises', 'fraise') && sameAnswer('spagetti', 'Spaghet
   assert.equal(late.score, game.scores[late.team], 'a latecomer has the points of the team');
   game.stop();
 }
-const { spy, dial, taboo, mime, list, bomb } = QUESTIONS;
-for (const deck of [spy, dial, taboo, mime, list, bomb]) assert.equal(new Set(deck.map((q) => q.id)).size, deck.length, 'same card twice');
+const { spy, dial, taboo, mime, list, bomb, crazy } = QUESTIONS;
+for (const deck of [spy, dial, taboo, mime, list, bomb, crazy]) assert.equal(new Set(deck.map((q) => q.id)).size, deck.length, 'same card twice');
 for (const { pair } of spy) assert.ok(pair.length === 2 && pair.every(Boolean) && !sameAnswer(...pair), pair.join());
 for (const q of dial) assert.ok(q.left && q.right && q.left !== q.right, q.text);
 for (const { text, ban } of taboo) {
@@ -537,6 +539,171 @@ for (let n = 4; n <= 16; n++) {
   assert.equal(players.filter((p) => p.score >= 300).length, 1);
   game.stop();
 }
+for (const q of crazy) {
+  assert.ok(typeof q.truth === 'boolean' && q.fact && q.text.length <= 110, q.text);
+  assert.match(q.source, /^https:\/\/(fr|en)\.wikipedia\.org\/wiki\/./);
+}
+assert.ok(crazy.filter((q) => q.truth).length > crazy.length / 3 && crazy.filter((q) => !q.truth).length > crazy.length / 3, 'saying always the same thing must not pay');
+{
+  const { game, players: [a, b, c], room, say } = table('race', ['A', 'B', 'C'], null, 1);
+  assert.equal(new Set(room.view.race.lanes.map((l) => l.animal)).size, 3);
+  say(0, 'party_run', { at: 5, jumps: 0 });
+  assert.equal(game.entry(a).at, 0, 'not before the start');
+  game.advance();
+  say(0, 'party_run', { at: 14, jumps: 0 });
+  assert.ok(game.entry(a).at <= 3, 'nobody runs that fast');
+  game.ran = 60_000;
+  say(0, 'party_run', { at: 80, jumps: 0 });
+  assert.equal(game.entry(a).at, 14, 'stopped by the hurdle');
+  say(0, 'party_run', { at: 14, jumps: 2 });
+  assert.equal(game.entry(a).jumps, 1, 'one hurdle at a time');
+  const run = (i) => { for (let j = game.entry([a, b, c][i]).jumps; j < 5; j++) { say(i, 'party_run', { at: 14 * (j + 1), jumps: j }); say(i, 'party_run', { at: 14 * (j + 1), jumps: j + 1 }); } say(i, 'party_run', { at: 80, jumps: 5 }); };
+  run(0);
+  assert.ok(a.view.place === 1 && game.remaining() <= 15_000, 'the others hurry up');
+  say(1, 'party_run', { at: 14, jumps: 0 });
+  run(2);
+  assert.equal(game.stage, 'run');
+  game.advance();
+  assert.deepEqual([a.score, b.score, c.score], [1000, 50, 800]);
+  game.advance();
+  assert.ok(room.ended);
+}
+{
+  const { game, players: [a, b, c, d], room, say } = table('steal', ['A', 'B', 'C', 'D'], null, 5);
+  say(0, 'party_act', { act: 'steal', name: 'A' });
+  assert.equal(game.entry(a).act, null, 'not from oneself');
+  // A and B take, C robs A, D robs C who has nothing.
+  say(0, 'party_act', { act: 'take' }); say(1, 'party_act', { act: 'take' }); say(2, 'party_act', { act: 'steal', name: 'A' });
+  assert.ok(!room.view.loot.moves.length && !JSON.stringify(b.view).includes('"act":"steal"'), 'choices stay secret');
+  say(3, 'party_act', { act: 'steal', name: 'C' });
+  assert.deepEqual([a.score, b.score, c.score, d.score], [0, 400, 400, 0]);
+  assert.deepEqual(a.view.robbers, ['C']);
+  game.advance();
+  // B guards: C and D are caught, but D has nothing to lose.
+  say(0, 'party_act', { act: 'take' }); say(1, 'party_act', { act: 'guard' }); say(2, 'party_act', { act: 'steal', name: 'B' }); say(3, 'party_act', { act: 'steal', name: 'B' });
+  assert.deepEqual([a.score, b.score, c.score, d.score], [800, 900, 200, 0]);
+  game.stop();
+}
+{
+  const { game, players: [a, b], room, say } = table('crazy', ['A', 'B'], { id: 'c', text: 'x', truth: false, fact: 'f' }, 6);
+  assert.ok(room.view.crazy.truth === null && a.view.truth === null && a.view.fact === null);
+  say(0, 'party_bet', { said: false, stake: 9999 });
+  assert.equal(game.entry(a).said, null);
+  say(0, 'party_bet', { said: false, stake: 500 }); say(1, 'party_bet', { said: true, stake: 500 });
+  assert.deepEqual([a.score, b.score, b.view.gain], [500, 0, 0].map((n) => n || 0));
+  game.advance();
+  say(0, 'party_bet', { said: true, stake: 300 }); say(1, 'party_bet', { said: false, stake: 100 });
+  assert.deepEqual([a.score, b.score, a.view.gain], [200, 100, -300]);
+  game.stop();
+}
+for (let round = 1; round <= 10; round++) {
+  for (const ask of ['count', 'colour', 'missing', 'tint']) {
+    for (let i = 0; i < 40; i++) {
+      const { items, truth, choices, text } = makeScene(round, ask);
+      assert.ok(new Set(choices).size === 4 && choices.includes(truth), `${text} ${choices}`);
+      const names = Object.values(KINDS);
+      if (ask === 'missing') assert.deepEqual(choices.filter((c) => !items.some((x) => KINDS[x.kind][0] === c)), [truth]);
+      if (ask === 'colour') { const kind = Object.keys(KINDS).find((k) => text.includes(names[Object.keys(KINDS).indexOf(k)][2])); const found = items.filter((x) => x.kind === kind); assert.ok(found.length === 1 && COLOURS[found[0].colour][0] === truth); }
+      assert.ok(items.every((x) => x.x > 60 && x.x < 1540 && x.y > 60 && x.y < 780));
+    }
+  }
+}
+{
+  const { game, players: [a, b], room, vote } = table('lynx', ['A', 'B'], null, 4);
+  assert.ok(game.stage === 'look' && room.view.scene.items.length > 8 && !a.view.options.length);
+  assert.ok(!JSON.stringify([a.got, room.host]).includes(game.scene.text), 'no question while looking');
+  game.advance();
+  assert.equal(room.view.scene, null, 'nothing left to look at');
+  vote(0, game.question.truth); vote(1, game.options.find((o) => o.text !== game.question.truth).text);
+  assert.ok(a.score > 950 && b.score === 0 && room.view.scene);
+  game.stop();
+}
+{
+  const { game, players, room, say } = table('spark', ['A', 'B', 'C'], null, 1);
+  game.advance();
+  for (let i = 0; i < 40; i++) {
+    const [at, wrong] = [players.indexOf(game.holder), players.findIndex((p) => p !== game.holder)];
+    say(wrong, 'party_pass', { turn: game.turn });
+    assert.equal(players.indexOf(game.holder), at, 'only the holder');
+    say(at, 'party_pass', { turn: game.turn - 1 });
+    assert.equal(players.indexOf(game.holder), at, 'one touch, one jump');
+    say(at, 'party_pass', { turn: game.turn });
+    assert.notEqual(players.indexOf(game.holder), at);
+  }
+  assert.ok(game.durationMs < 700, 'faster and faster');
+  const out = [];
+  while (game.stage !== 'reveal') { if (game.stage === 'ride') { out.push(game.holder.name); game.endsAt = 0; } game.advance(); }
+  assert.ok(out.length >= 4 && out.length <= 5, 'two lives each');
+  assert.deepEqual(players.map((p) => p.score).sort((x, y) => x - y), [250, 450, 1000]);
+  game.advance();
+  assert.ok(room.ended);
+}
+{
+  const { game, players } = table('spark', ['A', 'B', 'C'], null, 3);
+  game.advance();
+  game.advance();
+  assert.ok(game.stage === 'reveal' && players.every((p) => p.score === 1000), 'the host stops the round: nobody loses');
+  game.stop();
+}
+{
+  const { game, players } = table('spark', ['A', 'B', 'C'], null, 1);
+  game.advance();
+  const gone = game.holder;
+  gone.ws = null;
+  game.moveOnWhenDone();
+  assert.ok(game.holder !== gone && game.entry(gone).lives === 2, 'a lost phone costs no life');
+  game.leave(game.holder);
+  assert.equal(game.stage, 'reveal');
+  game.stop();
+}
+{
+  const { game, players, room, say } = table('monster', ['A', 'B'], null, 1);
+  const seen = [];
+  for (const part of ['head', 'body', 'legs']) {
+    assert.ok(players.every((p) => p.view.part === part && !p.view.strokes.length));
+    say(0, 'party_done');
+    assert.ok(!game.hasPlayed(players[0]), 'an empty sheet is not a drawing');
+    players.forEach((p, i) => { if (part === 'legs' && i) return; say(i, 'party_ink', { op: 'start', color: i, size: 0, points: [1, 1] }); say(i, 'party_done'); });
+    if (part === 'legs') game.advance();
+    assert.ok(part === 'legs' || !JSON.stringify(room.host).includes('strokes'), 'a surprise until the end');
+  }
+  for (let told = 1; told <= 2; told++) {
+    const { monster } = room.view;
+    seen.push(monster.name);
+    assert.ok(monster.parts.length === 3 && monster.parts.every((p) => p.strokes.length), 'always complete');
+    assert.ok(monster.parts[0].name !== monster.parts[1].name);
+    game.advance();
+  }
+  assert.ok(room.ended && seen[0] !== seen[1]);
+}
+for (const [part, models] of Object.entries(MONSTER_PARTS)) for (const m of models) assert.ok(new Sheet().apply({ op: 'stamp', strokes: m.strokes(0) }) && m.strokes(0).every((s) => s.points.every((v, i) => !(i % 2) || v <= 600)), `${part} ${m.name}`);
+{
+  const { game, players, room, say } = table('chief', ['A', 'B', 'C', 'D'], null, 4);
+  const detectives = new Set();
+  for (let round = 1; round <= 4; round++) {
+    const [d, l] = [players.indexOf(game.detective), players.indexOf(game.leader)];
+    detectives.add(d);
+    assert.ok(d !== l && players[d].view.leader === null && room.view.chief.leader === null && players[l].view.moves.length > 5);
+    assert.ok(players.every((p, i) => i === d || i === l || p.view.leader === game.leader.name));
+    players.forEach((_, i) => say(i, 'party_ok', { stage: 'secret' }));
+    assert.equal(game.stage, 'follow');
+    const other = players.findIndex((_, i) => i !== d && i !== l);
+    say(other, 'party_pick', { name: game.leader.name });
+    assert.equal(game.stage, 'follow', 'only the detective');
+    say(d, 'party_pick', { name: players[round % 2 ? l : other].name });
+    assert.equal(game.stage, 'reveal');
+    assert.deepEqual([d, l, other].map((i) => game.entry(players[i]).gain), round % 2 ? [1000, 0, 0] : [0, 1000, 300]);
+    game.advance();
+  }
+  assert.ok(detectives.size === 4 && room.ended);
+}
+{
+  const { game, room } = table('chief', ['A', 'B', 'C', 'D', 'E', 'F'], null, 2);
+  game.advance();
+  game.leave(game.leader);
+  assert.ok(game.stage === 'reveal' && !room.view.chief.complete && [...game.entries.values()].every((e) => !e.gain));
+  game.stop();
+}
 {
   // Two players: one score for both where they always win together.
   const who2 = table('who', ['A', 'B'], { id: 'y', text: '?' });
@@ -574,7 +741,7 @@ for (let n = 4; n <= 16; n++) {
   // Whatever people touch, and whoever comes and goes, a game goes on to its end.
   const any = (l) => l[Math.floor(Math.random() * l.length)];
   const decks = createDecks(mkdtempSync(join(tmpdir(), 'quizeo-party-')));
-  const types = ['party_ok', 'party_vote', 'party_pick', 'party_phrase', 'party_dial', 'party_go', 'party_found', 'party_skip', 'party_buzz', 'party_idea', 'party_list', 'party_refuse', 'party_trio', 'party_pass', 'party_guess', 'party_bluff', 'party_number', 'party_answer', 'party_word', 'party_ink', 'party_done', 'party_poke'];
+  const types = ['party_ok', 'party_vote', 'party_pick', 'party_phrase', 'party_dial', 'party_go', 'party_found', 'party_skip', 'party_buzz', 'party_idea', 'party_list', 'party_refuse', 'party_trio', 'party_pass', 'party_guess', 'party_bluff', 'party_number', 'party_answer', 'party_word', 'party_ink', 'party_done', 'party_poke', 'party_run', 'party_act', 'party_bet'];
   for (const [kind, { min, max, rounds }] of Object.entries(GAMES)) {
     for (let n = 0; n < 40; n++) {
       const names = 'ABCDEFGHIJKLMNOP'.slice(0, Math.min(max, min + (n % 6)));
@@ -588,7 +755,7 @@ for (let n = 4; n <= 16; n++) {
         else if (luck < 0.07 && players.length < 18) { const p = { name: `N${step}`, ws: true, score: 0, got: [] }; players.push(p); room.players.set(p.name, p); game.join(p); game.showPlayer(p); }
         else if (luck < 0.16) game.advance();
         else if (luck < 0.17) { game.pause(!game.paused); game.pause(false); }
-        else say(i, any(types), { choice: any([0, 1, 2, 9, null]), name: any(players).name, text: any(['x', 'Un chat', '12', '', null]), value: any([0, 50, 100, 101]), card: game.cardNo, at: game.at, round: game.round, turn: game.turn, stage: game.stage, texts: any([['a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e'], null]), done: true, op: 'start', color: 0, size: 0, points: [1, 1] });
+        else say(i, any(types), { choice: any([0, 1, 2, 9, null]), name: any(players).name, text: any(['x', 'Un chat', '12', '', null]), value: any([0, 50, 100, 101]), card: game.cardNo, at: game.at, round: game.round, turn: game.turn, stage: game.stage, jumps: any([0, 1, 5]), act: any(['take', 'guard', 'steal']), said: any([true, false]), stake: any([100, 7]), texts: any([['a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e'], null]), done: true, op: 'start', color: 0, size: 0, points: [1, 1] });
         for (const p of players) assert.ok(Number.isFinite(p.score), `${kind}: score`);
         assert.ok(room.ended || game.round <= Math.max(1, game.total), `${kind}: ${game.round} / ${game.total}`);
       }
@@ -596,4 +763,4 @@ for (let n = 4; n <= 16; n++) {
     }
   }
 }
-console.log(`${[bluff, who, number, photo, together, chain, band, words, spy, dial, taboo, mime, list, bomb].map((l) => l.length).join(' + ')} questions checked`);
+console.log(`${[bluff, who, number, photo, together, chain, band, words, spy, dial, taboo, mime, list, bomb, crazy].map((l) => l.length).join(' + ')} questions checked`);

@@ -14,9 +14,11 @@ const STEP = 4;
 const MAX_POINTS = 12_000;
 const MAX_STROKES = 600;
 
-function sheet(label) {
+function sheet(label, tall = 1000) {
   const canvas = el('canvas', 'pad-canvas');
-  canvas.width = canvas.height = 1000;
+  canvas.width = 1000;
+  canvas.height = tall;
+  canvas.style.aspectRatio = 1000 / tall;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
   const ctx = canvas.getContext('2d');
@@ -49,10 +51,13 @@ function drawingView(strokes) {
 const padHelp = {};
 const resetHelp = () => Object.assign(padHelp, { open: false, guide: null, part: null });
 
-/** `done`: text of a last button, once something is drawn, and what it does. `models`: drawings offered to those who cannot draw. */
-function drawingPad(strokes, disabled, done, models) {
+/**
+ * `done`: text of a last button, once something is drawn, and what it does. `models`: drawings offered to those who cannot draw.
+ * With models only, `tall`: height of a sheet that is not a square, and `marks`: where the drawing meets the next one.
+ */
+function drawingPad(strokes, disabled, done, models, { tall = 1000, marks = {} } = {}) {
   const box = el('div', 'pad');
-  const { canvas, segment, show } = sheet('Ta feuille de dessin');
+  const { canvas, segment, show } = sheet('Ta feuille de dessin', tall);
   const mine = strokes.map(s => ({ ...s, points: [...s.points] }));
   const finish = done && partyButton('btn-primary party-btn', done.text, () => { if (current) return; finish.disabled = true; resetHelp(); done.onClick(); });
   const sync = () => { if (finish) finish.disabled = disabled || !mine.length; };
@@ -78,9 +83,9 @@ function drawingPad(strokes, disabled, done, models) {
   redraw();
   const add = (e) => {
     const r = canvas.getBoundingClientRect();
-    const at = (v, start, side) => Math.round(Math.min(1000, Math.max(0, (1000 * (v - start)) / side)));
-    const x = at(e.clientX, r.left, r.width);
-    const y = at(e.clientY, r.top, r.height);
+    const at = (v, start, side, most) => Math.round(Math.min(most, Math.max(0, (most * (v - start)) / side)));
+    const x = at(e.clientX, r.left, r.width, 1000);
+    const y = at(e.clientY, r.top, r.height, tall);
     const { points } = current;
     if (points.length && Math.hypot(x - points.at(-2), y - points.at(-1)) < STEP) return;
     if (room <= 0) { showFull(); return; }
@@ -103,7 +108,7 @@ function drawingPad(strokes, disabled, done, models) {
     e.preventDefault();
     if (models && padHelp.part) {
       const r = canvas.getBoundingClientRect();
-      stamp(placePart(padHelp.part, (1000 * (e.clientX - r.left)) / r.width, (1000 * (e.clientY - r.top)) / r.height, penInk()));
+      stamp(placePart(padHelp.part, (1000 * (e.clientX - r.left)) / r.width, (tall * (e.clientY - r.top)) / r.height, penInk()));
       return;
     }
     room = MAX_POINTS - used();
@@ -148,7 +153,16 @@ function drawingPad(strokes, disabled, done, models) {
   const undo = partyButton('small-btn', 'Annuler', () => { if (current || !mine.length) return; while (mine.pop().joined); redraw(); wsSend('party_ink', { op: 'undo' }); });
   const clear = partyButton('small-btn', 'Effacer', () => { if (current || !mine.length) return; mine.length = 0; redraw(); wsSend('party_ink', { op: 'clear' }); });
   sizes.append(undo, clear);
-  if (models) box.append(...helpParts(canvas, models, disabled, stamp), full, inks, sizes);
+  if (models) {
+    const [holder, help] = helpParts(canvas, models, disabled, stamp);
+    for (const [side, mark] of Object.entries(marks)) {
+      if (!mark) continue;
+      const notch = el('i', '');
+      Object.assign(notch.style, { [side]: 0, left: mark[0] / 10 + '%', width: (mark[1] - mark[0]) / 10 + '%' });
+      holder.append(notch);
+    }
+    box.append(holder, help, full, inks, sizes);
+  }
   else box.append(canvas, full, inks, sizes);
   if (finish) box.append(finish);
   return box;
@@ -160,7 +174,8 @@ const penInk = () => (pad.color === ERASER ? 0 : pad.color);
 function helpParts(canvas, models, disabled, stamp) {
   const holder = el('div', 'pad-sheet');
   const guide = el('canvas', 'pad-guide');
-  guide.width = guide.height = 1000;
+  guide.width = 1000;
+  guide.height = canvas.height;
   guide.setAttribute('aria-hidden', 'true');
   holder.append(canvas, guide);
   const help = el('div', 'pad-help');
@@ -184,7 +199,9 @@ function helpParts(canvas, models, disabled, stamp) {
   const card = (name, strokes, pressed, onClick, zoom) => {
     const btn = partyButton('pad-model', '', onClick);
     const picture = el('canvas');
-    picture.width = picture.height = 220;
+    picture.width = 220;
+    picture.height = zoom ? 220 : (220 * canvas.height) / 1000;
+    picture.style.aspectRatio = picture.width / picture.height;
     paintOn(picture, strokes, zoom);
     btn.append(picture, el('span', '', name));
     if (pressed !== null) btn.setAttribute('aria-pressed', pressed);

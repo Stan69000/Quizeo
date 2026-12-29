@@ -31,8 +31,15 @@ One code lasts the whole evening: phones follow from one game to the next, and e
 | La nuit des loups | Secret roles, one night, one vote | 4 to 16 |
 | Deux vrais, un faux | Find the lie of each player | 2 to 12 |
 | La patate chaude | Say an idea and pass it on before it explodes | 2 to 16 |
+| La course folle | Tap to run, jump the hurdles | 2 to 16 |
+| Le voleur de trésor | Take, guard or steal, all at the same time | 2 to 12 |
+| Vrai ou fou ? | True or false, and how much do you bet? | 2 to 30 |
+| L’œil de lynx | Ten seconds to remember a picture | 2 to 30 |
+| Le grand huit | Touch the spark before it burns you | 2 to 16 |
+| Le monstre à plusieurs | A head, a body and legs by three people | 2 to 12 |
+| Le chef d’orchestre secret | Everybody copies someone: whom? | 4 to 16 |
 
-Not enough people? The host can add up to eight robots. They play the blind test, Le Bluff, Qui de nous ?, Le bon chiffre, Photo mystère and Le grand écran vivant.
+Not enough people? The host can add up to eight robots. They play the blind test, Le Bluff, Qui de nous ?, Le bon chiffre, Photo mystère, Le grand écran vivant, La course folle, Le voleur de trésor, Vrai ou fou ?, L’œil de lynx, Le grand huit and Le monstre à plusieurs: the home page marks these games.
 
 With two or three players, some games switch to a common score.
 

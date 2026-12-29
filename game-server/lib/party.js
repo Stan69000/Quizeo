@@ -19,6 +19,13 @@
  *   wolf    [role → night → dawn → debate → vote → reveal]*  one night, one vote, nobody is out
  *   lie     [(write →) vote → reveal]*  two true things, one false
  *   bomb    [card → hot → reveal]*     pass the potato before it bursts
+ *   race    [marks → run → reveal]*    tap to run, jump the hurdles
+ *   steal   [choose → reveal]*         take, guard or steal, all at the same time
+ *   crazy   [bet → reveal]*            true or false, and how sure
+ *   lynx    [look → vote → reveal]*    a picture, then a question once it is gone
+ *   spark   [marks → ride… → reveal]*  touch the spark before it burns you
+ *   monster [draw, draw, draw → reveal]*  a head, a body and legs by three people
+ *   chief   [secret → follow → reveal]*  everybody copies someone, one looks for whom
  *   draw    [pick → draw → reveal]*    one draws, the others guess
  *
  * Every screen gets its whole state in one `party` message, so that a phone
@@ -45,6 +52,13 @@ const { List } = require('./party/list');
 const { Wolf } = require('./party/wolf');
 const { Lie } = require('./party/lie');
 const { Bomb } = require('./party/bomb');
+const { Race } = require('./party/race');
+const { Steal } = require('./party/steal');
+const { Crazy } = require('./party/crazy');
+const { Lynx } = require('./party/lynx');
+const { Spark } = require('./party/spark');
+const { Monster } = require('./party/monster');
+const { Chief } = require('./party/chief');
 
 /** `rounds`: number of questions, turns of each player in `draw`, games in `chain`, sceneries in `world`, tunes in `band`, levels in `sync`,
  * turns of each team in `taboo`, cards in `mime`, turns of each player in `lie`.
@@ -72,6 +86,14 @@ const GAMES = {
   wolf: { name: 'La nuit des loups', min: 4, max: 16, rounds: [1, 2, 3], Game: Wolf },
   lie: { name: 'Deux vrais, un faux', min: 2, max: 12, rounds: [1, 2, 3], Game: Lie },
   bomb: { name: 'La patate chaude', min: 2, max: 16, rounds: [3, 5, 8], Game: Bomb },
+  race: { name: 'La course folle', min: 2, max: 16, rounds: [1, 3, 5], Game: Race },
+  steal: { name: 'Le voleur de trésor', min: 2, max: 12, rounds: [5, 8, 12], Game: Steal },
+  crazy: { name: 'Vrai ou fou ?', min: 2, max: 30, rounds: [6, 10, 15], Game: Crazy },
+  lynx: { name: 'L’œil de lynx', min: 2, max: 30, rounds: [4, 6, 10], Game: Lynx },
+  spark: { name: 'Le grand huit', min: 2, max: 16, rounds: [1, 3, 5], Game: Spark },
+  /** No score at all. */
+  monster: { name: 'Le monstre à plusieurs', min: 2, max: 12, rounds: [1, 2, 3], Game: Monster },
+  chief: { name: 'Le chef d’orchestre secret', min: 4, max: 16, rounds: [2, 4, 6], Game: Chief },
 };
 
 const createParty = (room, kind, rounds, draw, settings) => new GAMES[kind].Game(room, kind, GAMES[kind], rounds, draw, settings);

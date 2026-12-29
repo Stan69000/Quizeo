@@ -19,6 +19,13 @@ const PARTY_RULES = {
   wolf: ['Tu reçois un rôle secret : loup, voyante, voleur…', 'La nuit, touche un prénom. Des rôles peuvent changer de main !', 'Au matin, discutez, puis votez. Le village gagne si un loup est désigné.'],
   lie: ['Écris deux choses vraies sur toi, et une fausse.', 'Cherche la fausse chez les autres.', 'Tu marques en la trouvant, et chaque fois que la tienne passe.'],
   bomb: ['Un thème s’affiche.', 'Quand tu as la patate, dis une idée à voix haute, puis passe-la.', 'Elle explose sans prévenir : ne la garde pas !'],
+  race: ['Un drôle de coureur t’attend sur le grand écran.', 'Tapote « Courir » le plus vite possible.', 'Devant une barrière, touche « Saute ! », sinon tu trébuches.'],
+  steal: ['Un coffre s’ouvre. Tout le monde choisit en secret.', 'Prends ta part, monte la garde, ou vole quelqu’un.', 'Attention : un voleur surpris perd 200 points !'],
+  crazy: ['Une affirmation bizarre s’affiche.', 'Choisis ta mise, puis dis si c’est vrai ou faux.', 'Tu gagnes ta mise, ou tu la perds.'],
+  lynx: ['Un dessin plein de détails s’affiche dix secondes sur le grand écran.', 'Il disparaît, et une question arrive.', 'Réponds de mémoire : le plus rapide marque plus.'],
+  spark: ['Une étincelle saute de téléphone en téléphone.', 'Touche ton écran dès qu’elle arrive chez toi, jamais avant.', 'Elle va de plus en plus vite. Le dernier à bord gagne !'],
+  monster: ['Dessine une tête, puis un ventre, puis des jambes.', 'À chaque fois pour un monstre différent, sans voir le reste.', 'Le grand écran les assemble et les fait danser.'],
+  chief: ['Un chef secret lance des gestes, tout le monde le copie.', 'L’enquêteur cherche qui mène la danse.', 'Change de geste sans te faire repérer !'],
   who: ['Une question s’affiche sur ton téléphone.', 'Vote en secret pour quelqu’un, même pour toi.', 'Tu marques si tu as voté comme le plus grand nombre.'],
 };
 /** For two players, or three at most in teams. Same in src/components/party/games.tsx. */
@@ -112,13 +119,14 @@ function partyChoices(msg) {
   return grid;
 }
 
-const UNSCORED = ['chain', 'world'];
+const UNSCORED = ['chain', 'world', 'monster'];
 
 const revealDelay = (msg) => (msg.game === 'bluff' ? msg.options.length : msg.game === 'number' ? Math.min(6, msg.guesses.length) : msg.game === 'together' ? Math.min(11, msg.options.length) : 1) * 450;
 
 /** Title and lines of the reveal, for each game. */
 const REVEAL = {
   ...TALK_REVEAL,
+  ...PLAY_REVEAL,
   draw(msg) {
     const lines = [];
     if (msg.drawing) lines.push(msg.finders.length ? listNames(msg.finders) + (msg.finders.length > 1 ? ' ont' : ' a') + ' trouvé ton dessin' : 'Personne n’a trouvé ton dessin');
@@ -147,6 +155,7 @@ const REVEAL = {
     return [msg.options[truth].text, msg.playing ? [msg.vote === truth ? 'Bien vu !' : msg.vote === null ? 'Pas de réponse' : 'Raté…'] : []];
   },
 };
+REVEAL.lynx = REVEAL.photo;
 
 function partyReveal(msg) {
   const box = el('div', 'party-result');
@@ -172,7 +181,7 @@ function partyReveal(msg) {
     if (msg.playing && msg.gain) lines.push('Tu as voté comme le plus grand nombre.');
   }
   box.append(el('h2', 'party-title2', title));
-  if (msg.playing && !UNSCORED.includes(msg.game)) box.append(el('p', 'party-gain', '+' + msg.gain.toLocaleString('fr')));
+  if (msg.playing && !UNSCORED.includes(msg.game)) box.append(el('p', 'party-gain', (msg.gain < 0 ? '−' : '+') + Math.abs(msg.gain).toLocaleString('fr')));
   box.append(...lines.map(l => el('p', '', l)));
   return box;
 }
@@ -230,7 +239,7 @@ function worldParts(msg) {
   return [...parts, ...(msg.sent ? mine : [el('p', 'party-hint', msg.tip)]), drawingPad(msg.strokes, msg.paused, { text: 'Lui donner vie', onClick: () => wsSend('party_done') }, MODELS[msg.place])];
 }
 
-const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts, sync: syncParts, ...TALK_PARTS };
+const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts, sync: syncParts, ...TALK_PARTS, ...PLAY_PARTS };
 
 function renderParty(msg) {
   cancelAnimationFrame(partyState.raf);

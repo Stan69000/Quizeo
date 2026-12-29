@@ -14,6 +14,7 @@ import { StoryBoard } from './StoryBoard';
 import { WorldBoard } from './WorldBoard';
 import { BandBoard } from './BandBoard';
 import { SyncBoard } from './SyncBoard';
+import { PlayBoard, RaceBoard, isPlayGame } from './PlayBoards';
 import { TalkBoard, isTalkGame } from './TalkBoards';
 
 interface PartyScreenProps {
@@ -31,16 +32,22 @@ const HINT: Partial<Record<PartyGameId, string>> = {
 /** What comes after a reveal. */
 const NEXT: Partial<Record<PartyGameId, string>> = { chain: 'Histoire suivante', world: 'Décor suivant', band: 'Morceau suivant', sync: 'Niveau suivant',
   spy: 'Manche suivante', dial: 'Manche suivante', taboo: 'Tour suivant', mime: 'Manche suivante', list: 'Lettre suivante', wolf: 'Nuit suivante', lie: 'On continue', bomb: 'Manche suivante',
+  race: 'Course suivante', steal: 'Coffre suivant', lynx: 'Dessin suivant', spark: 'Tour suivant', monster: 'Monstre suivant', chief: 'Manche suivante',
 };
 /** What the host's button does while people play aloud. */
 const SKIP: Partial<Record<PartyView['stage'], string>> = {
   tune: 'On joue !', play: 'Passer', secret: 'On commence', clue: 'C’est dit', debate: 'On vote', pass: 'C’est parti', talk: 'Fin du tour', check: 'C’est jugé', role: 'La nuit tombe', dawn: 'On en parle', card: 'C’est parti', hot: 'Faire exploser',
+  marks: 'C’est parti', run: 'Arrêter la course', look: 'La question', ride: 'Arrêter le tour', follow: 'Fin de l’enquête',
 };
 /** Who the room is waiting for, when it is not everybody. */
 const TURN: Partial<Record<PartyView['stage'], string>> = { pick: 'choisit un mot', clue: 'a la parole', guess: 'cherche le mot', pass: 'prend son téléphone' };
-const SAID: Partial<Record<PartyView['stage'], string>> = { intro: 'prêts', secret: 'ont vu leur mot', role: 'ont vu leur rôle', debate: 'veulent voter', dawn: 'ont lu', check: 'ont jugé', vote: 'ont voté', night: 'ont touché un prénom' };
+const SAID: Partial<Record<PartyView['stage'], string>> = { intro: 'prêts', secret: 'ont vu leur mot', role: 'ont vu leur rôle', debate: 'veulent voter', dawn: 'ont lu', check: 'ont jugé', vote: 'ont voté', night: 'ont touché un prénom',
+  run: 'sont arrivés', choose: 'ont choisi', bet: 'ont misé',
+};
+/** While nobody has to answer. */
+const QUIET: Partial<Record<PartyView['stage'], string>> = { talk: 'À voix haute !', hot: 'Personne ne sait quand ça explose', card: 'Personne ne sait quand ça explose', marks: 'Préparez-vous', look: 'Ouvrez l’œil', ride: 'De plus en plus vite !', follow: 'Copiez, sans trahir le chef' };
 /** Stages that begin with a sound. */
-const RINGS = ['write', 'draw', 'vote', 'clue', 'guess', 'talk', 'fill', 'night', 'dawn', 'hot'];
+const RINGS = ['write', 'draw', 'vote', 'clue', 'guess', 'talk', 'fill', 'night', 'dawn', 'hot', 'marks', 'run', 'choose', 'bet', 'look', 'follow'];
 
 function nextLabel({ game, stage, last, together }: PartyView): string {
   if (stage === 'intro') return 'Commencer';
@@ -53,7 +60,7 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
   const { state, send } = game;
   const { party, phase } = state;
   const stage = phase === 'final' ? 'final' : party?.stage;
-  useMenuMusic(stage === 'intro' || stage === 'final');
+  useMenuMusic(stage === 'intro' || stage === 'final' || stage === 'follow');
 
   useEffect(() => {
     if (stage && RINGS.includes(stage)) playCountdownSound(1);
@@ -113,6 +120,10 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
         </div>
       ) : isTalkGame(party.game) ? (
         <TalkBoard key={`${party.round}-${party.stage}`} party={party} />
+      ) : party.game === 'race' ? (
+        <RaceBoard key={party.round} party={party} runs={state.runs} />
+      ) : isPlayGame(party.game) ? (
+        <PlayBoard key={['spark', 'monster'].includes(party.game) ? `${party.round}-${party.told}` : `${party.round}-${party.stage}`} party={party} />
       ) : party.game === 'draw' ? (
         <Drawing key={party.round} party={party} strokes={state.strokes} />
       ) : party.game === 'chain' ? (
@@ -156,11 +167,10 @@ function Waiting({ party, drawn }: { party: PartyView; drawn: number }) {
   if (stage !== 'intro' && game === 'world') return <p className="pg-waiting" role="status"><strong>{drawn === 0 ? 'Envoyez vos premières créatures' : `${drawn} créature${drawn > 1 ? 's' : ''} à l’écran`}</strong></p>;
   if (stage !== 'intro' && game === 'band') return <p className="pg-waiting"><strong>{musicians?.length ?? 0} musiciens</strong></p>;
   if (stage !== 'intro' && game === 'sync') return <p className="pg-waiting"><strong>Niveau {party.round} sur {party.total}</strong></p>;
-  if (stage === 'hot' || stage === 'card') return <p className="pg-waiting"><strong>Personne ne sait quand ça explose</strong></p>;
-  if (stage === 'talk') return <p className="pg-waiting"><strong>À voix haute !</strong></p>;
+  if (QUIET[stage]) return <p className="pg-waiting"><strong>{QUIET[stage]}</strong></p>;
   if (game === 'dial' && stage === 'clue') return <p className="pg-waiting" role="status"><strong>{waiting[0]} écrit son indice</strong></p>;
   if (TURN[stage] && game !== 'dial') return <p className="pg-waiting" role="status"><strong>{waiting[0] ? `${waiting[0]} ${TURN[stage]}` : 'On passe au suivant'}</strong></p>;
-  const said = SAID[stage] && !(stage === 'vote' && ['bluff', 'photo'].includes(game)) ? SAID[stage] : game === 'chain' ? 'ont fini' : stage === 'draw' ? 'ont trouvé' : 'ont répondu';
+  const said = game === 'chief' && stage === 'secret' ? 'ont vu leur rôle' : SAID[stage] && !(stage === 'vote' && ['bluff', 'photo', 'lynx'].includes(game)) ? SAID[stage] : ['chain', 'monster'].includes(game) ? 'ont fini' : stage === 'draw' ? 'ont trouvé' : 'ont répondu';
   return (
     <p className="pg-waiting" role="status">
       <strong>{done.length} sur {done.length + waiting.length} {said}</strong>
@@ -179,6 +189,7 @@ function Timer({ party }: { party: PartyView }) {
     return () => window.clearInterval(timer);
   }, [party]);
   if (party.endless) return <div className="pg-timer"><span>{party.paused ? 'Pause' : 'Prenez votre temps'}</span></div>;
+  if (party.stage === 'ride') return <div className="pg-timer"><span>{party.paused ? 'Pause' : 'Vite, vite, vite !'}</span></div>;
   if (party.hidden) return <div className="pg-timer"><span>{party.paused ? 'Pause' : 'Tic, tac…'}</span></div>;
   return (
     <div className="pg-timer" role="timer" aria-label={`${Math.ceil(left / 1000)} secondes`}>

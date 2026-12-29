@@ -4,6 +4,9 @@ import {
   Evening, HostInMessage, HostOutMessage, NetworkClock, NetworkPhase, NetworkOptions, NetworkPlayer, NetworkReveal, NetworkTeam, PartyView, Stroke, Creature,
 } from '../types';
 
+/** How far each runner of La course folle is, since the last full message. */
+export type Runs = Record<string, { at: number; jumps: number }>;
+
 export interface NetworkGameState {
   phase: NetworkPhase;
   pin: string;
@@ -38,6 +41,7 @@ export interface NetworkGameState {
   hits: Record<string, Record<number, number>>;
   /** How late each of them was, in milliseconds. */
   offs: Record<string, Record<number, number>>;
+  runs: Runs;
   evening: Evening;
   reconnecting: boolean;
   error: string | null;
@@ -71,6 +75,7 @@ const INITIAL_STATE: NetworkGameState = {
   sync: null,
   hits: {},
   offs: {},
+  runs: {},
   evening: { games: [], rankings: [] },
   reconnecting: false,
   error: null,
@@ -132,6 +137,7 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
         sync: sameStage && prev.sync ? prev.sync : { end: performance.now() + msg.remaining_ms, trip: Infinity },
         hits: msg.stage === 'play' ? prev.hits : {},
         offs: msg.stage === 'play' ? prev.offs : {},
+        runs: {},
       };
     }
     case 'party_creature':
@@ -143,6 +149,8 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
       const trip = now - msg.at;
       return prev.sync && trip < prev.sync.trip ? { ...prev, sync: { end: now + msg.left - trip / 2, trip } } : prev;
     }
+    case 'party_run':
+      return { ...prev, runs: { ...prev.runs, [msg.name]: { at: msg.at, jumps: msg.jumps } } };
     case 'party_hit':
       return {
         ...prev,
