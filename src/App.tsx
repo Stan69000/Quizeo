@@ -98,7 +98,8 @@ function App() {
   }, [roomPhase, currentScreen, send]);
 
   const online = players.filter((p) => p.connected).length;
-  const next = queue[0] ?? suggestNext(played, online);
+  const bots = players.filter((p) => p.bot).length;
+  const next = queue[0] ?? suggestNext(played, online, bots);
   const openBlindTest = (query: string | null, chain = false) => {
     setQuickSearch(query);
     setSurprise(query !== null);
@@ -111,7 +112,7 @@ function App() {
     else send({ type: 'start_party', game: id, rounds: defaultRounds(id) });
   };
   const startSurprise = () => {
-    const [first, ...others] = surpriseEvening(online);
+    const [first, ...others] = surpriseEvening(online, bots);
     setQueue(others);
     launch(first);
   };

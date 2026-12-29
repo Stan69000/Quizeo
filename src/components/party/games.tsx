@@ -112,22 +112,28 @@ export const roundsLabel = (id: GameId) => ROUNDS_LABEL[id] ?? 'Questions';
 const LONG: GameId[] = ['draw', 'chain', 'wolf', 'lie'];
 export const defaultRounds = (id: GameId) => GAMES[id].rounds[LONG.includes(id) ? 0 : 1];
 
-const canPlay = (id: GameId, players: number) => players >= GAMES[id].min && players <= GAMES[id].max;
+/** Games that made-up players can play. Same list in game-server/lib/bots.js. */
+const BOT_GAMES: GameId[] = ['blind', 'bluff', 'who', 'number', 'photo', 'world'];
+export const MAX_BOTS = 8;
+
+const canPlay = (id: GameId, players: number, bots: number) => !missing(id, players, bots);
 
 /** Why this game cannot start, or nothing. */
-export function missing(id: GameId, players: number): string {
+export function missing(id: GameId, players: number, bots: number): string {
+  if (bots && !BOT_GAMES.includes(id)) return 'Les robots ne savent pas jouer à ce jeu';
+  if (bots && bots === players) return 'Il faut au moins un vrai joueur';
   const { min, max } = GAMES[id];
   if (players < min) return `Il faut au moins ${min} joueur${min > 1 ? 's' : ''}`;
   return players > max ? `${max} joueurs au plus` : '';
 }
 
 /** Three games: about half an hour, and room for one more. */
-export const surpriseEvening = (players: number): GameId[] => shuffle(GAME_IDS.filter((id) => canPlay(id, players))).slice(0, 3);
+export const surpriseEvening = (players: number, bots: number): GameId[] => shuffle(GAME_IDS.filter((id) => canPlay(id, players, bots))).slice(0, 3);
 
 /** The game played the least so far, and never the same twice in a row when there is a choice. */
-export function suggestNext(played: string[], players: number): GameId {
+export function suggestNext(played: string[], players: number, bots: number): GameId {
   const times = (id: GameId) => played.filter((name) => name === GAMES[id].name).length + (GAMES[id].name === played[played.length - 1] ? 100 : 0);
-  return GAME_IDS.filter((id) => canPlay(id, players)).sort((a, b) => times(a) - times(b))[0] ?? 'blind';
+  return GAME_IDS.filter((id) => canPlay(id, players, bots)).sort((a, b) => times(a) - times(b))[0] ?? 'blind';
 }
 
 const line = { fill: 'none', stroke: '#2b0a2f', strokeWidth: 5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;

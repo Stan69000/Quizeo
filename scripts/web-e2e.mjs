@@ -604,6 +604,7 @@ scenario('names: first names are offered again', async () => {
   await shot(ana, 'phone-names-left');
   await other.getByRole('button', { name: 'Joueurs', exact: true }).click();
   await other.getByRole('button', { name: 'Oublier Lou' }).click();
+  await sleep(700);
   await shot(other, 'names-host');
   assert.doesNotMatch(await other.evaluate(() => localStorage.getItem('quizeo-player-names')), /Lou/);
   await sleep(300);
@@ -1682,6 +1683,96 @@ for (const [half, places] of [['one', [['La mer', 'sea'], ['La forêt', 'forest'
     return host;
   });
 }
+
+/** Ana, alone with two made-up players. */
+async function withRobots() {
+  const { host, phones: [ana] } = await party(['Ana']);
+  for (const name of ['Robot Zip', 'Robot Pixel']) { await host.getByRole('button', { name: 'Ajouter un robot' }).click(); await host.locator('.pg-players li', { hasText: name }).waitFor(); }
+  return { host, ana };
+}
+async function openWithRobots(host, ana, id, rounds) {
+  await host.locator(`.pg-tile.pg-${id}`).click();
+  await host.getByRole('button', { name: String(rounds), exact: true }).first().click();
+  await host.getByText('Lancer pour 3 joueurs').click();
+  await ana.getByText('Je suis prêt').tap();
+}
+const otherGame = async (host) => { await host.getByText('Arrêter là').click(); await host.getByText('Classement de la soirée').click(); await host.getByText('Autre jeu').click(); };
+
+scenario('robots: they fill the room, answer and vote', async () => {
+  const { host, ana } = await withRobots();
+  await sleep(300);
+  await shot(host, 'robots-home');
+  // Not every game suits them, and they never play alone.
+  await host.locator('.pg-tile.pg-chain').click();
+  assert.ok(await host.getByRole('button', { name: 'Les robots ne savent pas jouer à ce jeu' }).isDisabled());
+  await host.getByText('Tous les jeux').click();
+  await openWithRobots(host, ana, 'bluff', 4);
+  await ana.locator('#party-bluff').fill('Une réponse inventée');
+  await ana.getByRole('button', { name: 'Envoyer' }).tap();
+  await ana.locator('.option-btn:enabled').first().tap();
+  await host.locator('.is-truth').waitFor();
+  assert.ok(!(await host.locator('.pg-options, .pg-stage').first().innerText()).includes('Aucune idée'), 'their answers make sense');
+  await sleep(4000);
+  await shot(host, 'robots-bluff');
+  await otherGame(host);
+  await openWithRobots(host, ana, 'who', 6);
+  await ana.locator('.option-btn').first().tap();
+  await host.getByRole('button', { name: 'Question suivante' }).waitFor();
+  await host.getByText('Arrêter là').click();
+  await host.getByText('Classement de la soirée').click();
+  assert.equal(await host.locator('.pg-board tbody tr').count(), 3);
+  await host.getByText('Autre jeu').click();
+  for (const name of ['Robot Zip', 'Robot Pixel']) await host.getByRole('button', { name: `Retirer ${name}` }).click();
+  await host.getByText('1 joueur dans la salle').waitFor();
+  assert.doesNotMatch(await host.evaluate(() => localStorage.getItem('quizeo-player-names')), /Robot/);
+  host.problems.push(...ana.problems);
+  return host;
+});
+
+scenario('robots: numbers, photos and a pause', async () => {
+  const { host, ana } = await withRobots();
+  await openWithRobots(host, ana, 'number', 5);
+  // What they were about to send during a pause comes after it.
+  await host.getByText('0 sur 3 ont répondu').waitFor();
+  await host.getByRole('button', { name: 'Pause' }).click();
+  await sleep(12_000);
+  await host.getByRole('button', { name: 'Reprendre' }).click();
+  await ana.locator('#party-screen input, #screen-party input').first().fill('12');
+  await ana.getByRole('button', { name: 'Envoyer' }).tap();
+  await host.getByRole('button', { name: 'Question suivante' }).waitFor();
+  await sleep(2500);
+  await shot(host, 'robots-number');
+  await otherGame(host);
+  await openWithRobots(host, ana, 'photo', 6);
+  await ana.locator('.option-btn').first().tap();
+  await host.getByRole('button', { name: 'Question suivante' }).waitFor();
+  host.problems.push(...ana.problems);
+  return host;
+});
+
+scenario('robots: drawings and a blind test', async () => {
+  const { host, ana } = await withRobots();
+  await openWithRobots(host, ana, 'world', 1);
+  await host.getByText('2 créatures à l’écran').waitFor({ timeout: 25_000 });
+  await sleep(3000);
+  await shot(host, 'robots-world');
+  await host.getByRole('button', { name: 'C’est fini' }).click();
+  await host.getByText('Bravo les artistes').waitFor();
+  await otherGame(host);
+  await blindTest(host);
+  await host.locator('.qz-cat', { hasText: 'Disney' }).click();
+  await host.getByText('Retrouver les joueurs').waitFor();
+  await rounds(host, 5);
+  await byHand(host);
+  await launch(host);
+  await host.getByText('Lancer la partie (3 joueurs)').click();
+  const track = await playing(host, 1);
+  await answer(ana, track.title, true);
+  await host.locator('.net-leaderboard').waitFor({ timeout: 32_000 });
+  await shot(host, 'robots-blind');
+  host.problems.push(...ana.problems);
+  return host;
+});
 
 scenario('evening: L’orchestre', async () => {
   const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);

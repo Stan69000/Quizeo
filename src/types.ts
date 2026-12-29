@@ -122,6 +122,8 @@ export interface NetworkPlayer {
   streak: number;
   rank: number;
   connected: boolean;
+  /** Made up by the server, to complete a small group. */
+  bot?: boolean;
   /** Games won in this room. */
   wins: number;
   team: number | null;
@@ -323,6 +325,7 @@ export type HostOutMessage =
   /** First names of the previous evenings, offered to the phones that scan the code. */
   | { type: 'guests'; names: string[] }
   | { type: 'start_party'; game: PartyGameId; rounds: number; settings?: WorldSettings }
+  | { type: 'add_bot' }
   | { type: 'party_next' }
   | { type: 'party_clock'; at: number }
   | { type: 'end_game' }

@@ -90,3 +90,6 @@ const PARTS_TO_ADD = {
   Chapeau: (x, y, ink) => [strokeOf(ink, 1, [[x - 150, y + 70], [x + 150, y + 70]]), strokeOf(ink, 1, [[x - 90, y + 70], [x - 80, y - 90], [x + 80, y - 90], [x + 90, y + 70]]), strokeOf(1, 1, [[x - 88, y + 30], [x + 88, y + 30]])],
 };
 const placePart = (name, x, y, ink) => PARTS_TO_ADD[name](x, y, ink);
+
+/** Made-up players draw with them too, in game-server/lib/bots.js. */
+if (typeof module !== 'undefined') module.exports = { MODELS };
