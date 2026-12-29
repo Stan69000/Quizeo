@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { NetworkGame } from '../../hooks/useNetworkGame';
-import { PartyGameId } from '../../types';
+import { PartyGameId, WorldSettings } from '../../types';
 import { useMenuMusic } from '../../lib/menuMusic';
 import { getReports } from '../../lib/platform';
 import { THEMES, randomMusic } from '../../lib/musicPicks';
@@ -11,13 +11,14 @@ import { Confetti, Crowd, StringLights } from '../PartyScene';
 import { MusicButton } from '../MusicButton';
 import { QrCode } from '../QrCode';
 import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, missing, roundsLabel } from './games';
+import { DEFAULT_WORLD, WorldOptions } from './WorldSettings';
 import '../HomeScreen.css';
 
 interface GamesHomeProps {
   game: NetworkGame;
   joinUrl: string;
   onBlindTest: (query?: string) => void;
-  onParty: (id: PartyGameId, rounds: number) => void;
+  onParty: (id: PartyGameId, rounds: number, settings?: WorldSettings) => void;
   onSurprise: () => void;
   onEvening: () => void;
   onNewEvening: () => void;
@@ -127,12 +128,13 @@ interface GameSheetProps {
   players: number;
   onBack: () => void;
   onBlindTest: (query?: string) => void;
-  onParty: (id: PartyGameId, rounds: number) => void;
+  onParty: (id: PartyGameId, rounds: number, settings?: WorldSettings) => void;
 }
 
 function GameSheet({ id, players, onBack, onBlindTest, onParty }: GameSheetProps) {
   const { name, min, max, minutes, rounds, duo } = GAMES[id];
   const [count, setCount] = useState(defaultRounds(id));
+  const [world, setWorld] = useState(DEFAULT_WORLD);
   const problem = missing(id, players);
 
   return (
@@ -162,10 +164,11 @@ function GameSheet({ id, players, onBack, onBlindTest, onParty }: GameSheetProps
         <>
           <div className="pg-choices" role="group" aria-label={roundsLabel(id)}>
             <span>{roundsLabel(id)}</span>
-            {rounds.map((n) => <button key={n} className="qz-cat" aria-pressed={n === count} onClick={() => setCount(n)}>{n}</button>)}
+            {rounds.map((n) => <button key={n} className="qz-cat" aria-pressed={n === count && !(id === 'world' && world.places.length)} onClick={() => { setCount(n); setWorld((s) => ({ ...s, places: [] })); }}>{n}</button>)}
           </div>
+          {id === 'world' && <WorldOptions settings={world} onChange={setWorld} />}
           <div className="pg-surprise">
-            <button className="pg-btn pg-btn--white" onClick={() => onParty(id, count)} disabled={Boolean(problem)}>
+            <button className="pg-btn pg-btn--white" onClick={() => onParty(id, count, id === 'world' ? world : undefined)} disabled={Boolean(problem)}>
               {problem || `Lancer pour ${players} joueurs`}
             </button>
           </div>

@@ -112,11 +112,23 @@ function offerNames() {
   const own = knownNames();
   const names = [...new Set([...own, ...guests])];
   if (!inputName.value && own[0]) inputName.value = own[0];
-  document.getElementById('known-names').replaceChildren(...(guests.length || own.length > 1 ? names : []).map(name => {
+  document.getElementById('known-names').replaceChildren(...names.map(name => {
     const btn = el('button', 'name-btn', name);
     btn.type = 'button';
     btn.addEventListener('click', () => { inputName.value = name; updateJoinBtn(); });
-    return btn;
+    if (!own.includes(name)) return btn;
+    const both = el('span', 'name-own');
+    const forget = el('button', 'name-forget', '✕');
+    forget.type = 'button';
+    forget.setAttribute('aria-label', 'Oublier ' + name);
+    forget.addEventListener('click', () => {
+      try { localStorage.setItem(NAMES_KEY, JSON.stringify(knownNames().filter(n => n !== name))); } catch { /* private browsing */ }
+      guests = guests.filter(n => n !== name);
+      if (inputName.value === name) inputName.value = '';
+      offerNames();
+    });
+    both.append(btn, forget);
+    return both;
   }));
   updateJoinBtn();
 }

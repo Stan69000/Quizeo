@@ -595,6 +595,21 @@ scenario('names: first names are offered again', async () => {
   await other.getByText('2 joueurs dans la salle').waitFor();
   assert.match(await other.evaluate(() => localStorage.getItem('quizeo-player-names')), /Nina/);
 
+  // Names nobody wants any more: forgotten by the phone, then by the big screen.
+  await ana.goto(`${BASE}/?pin=${pin}`);
+  await ana.getByRole('button', { name: 'Oublier Papa' }).tap();
+  await ana.reload();
+  await ana.locator('.name-btn', { hasText: 'Ana' }).waitFor();
+  assert.equal(await ana.locator('.name-btn', { hasText: 'Papa' }).count(), 0, 'forgotten by the phone');
+  await shot(ana, 'phone-names-left');
+  await other.getByRole('button', { name: 'Joueurs', exact: true }).click();
+  await other.getByRole('button', { name: 'Oublier Lou' }).click();
+  await shot(other, 'names-host');
+  assert.doesNotMatch(await other.evaluate(() => localStorage.getItem('quizeo-player-names')), /Lou/);
+  await sleep(300);
+  const offered = await (await fetch(`${BASE}/api/guests?pin=${newPin}`)).json();
+  assert.ok(!offered.includes('Lou'), 'no longer offered');
+
   await host.getByLabel('Fermer la partie').click();
   await option(host, 'Multi-joueurs');
   await host.locator('.quiz-player-name').first().fill('Mamie');
@@ -1543,9 +1558,19 @@ scenario('evening: Le téléphone dessiné', async () => {
   return host;
 });
 
+/** Le grand écran vivant with chosen sceneries, and other settings by the text of their button. */
+async function openWorld(host, phones, places, others = []) {
+  await host.locator('.pg-tile.pg-world').click();
+  await host.getByText('Plus de réglages').click();
+  for (const name of [...places, ...others]) await host.locator('.pg-more').getByRole('button', { name, exact: true }).click();
+  if (!phones.length) return;
+  await host.getByText(`Lancer pour ${phones.length} joueurs`).click();
+  for (const p of phones) await p.getByText('Je suis prêt').tap();
+}
+
 scenario('evening: Le grand écran vivant', async () => {
   const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
-  await openGame(host, phones, 'world', 3);
+  await openWorld(host, phones, ['La mer', 'La forêt', 'L’espace']);
   // One ink per scenery: a drawing from an earlier one must never come back.
   const inks = { sea: ['Rouge', [224, 43, 43]], forest: ['Vert', [31, 157, 58]], space: ['Orange', [255, 138, 0]] };
   const inked = (rgb) => host.locator('.pg-world-board > canvas').evaluate((c, [r, g, b]) => {
@@ -1602,6 +1627,61 @@ scenario('evening: Le grand écran vivant', async () => {
   for (const p of phones) host.problems.push(...p.problems);
   return host;
 });
+
+// Two halves, so that each stays short.
+for (const [half, places] of [['one', [['La mer', 'sea'], ['La forêt', 'forest'], ['L’espace', 'space'], ['Le ciel', 'sky']]], ['two', [['La ville la nuit', 'city'], ['La banquise', 'ice'], ['Le château hanté', 'castle'], ['La piste de danse', 'dance']]]]) {
+  scenario(`evening: sceneries, settings and help with drawing, ${half}`, async () => {
+    const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
+    await openWorld(host, [], places.map(([label]) => label), ['1', 'Sans limite', 'Folles', 'Non']);
+    await everySize(host, 'world-settings');
+    await host.getByText('Lancer pour 3 joueurs').click();
+    for (const p of phones) await p.getByText('Je suis prêt').tap();
+    for (const [i, [, place]] of places.entries()) {
+      await host.locator('.pg-bar', { hasText: `${i + 1} / 4` }).waitFor();
+      await host.getByText('Prenez votre temps').waitFor();
+      for (const [n, p] of phones.entries()) {
+        await p.getByRole('button', { name: 'Aide-moi à dessiner' }).tap();
+        await p.locator('.pad-models').first().locator('button').nth(n).tap();
+        await p.locator('.pad-guide').waitFor();
+        if (n === 0) { await fits(p, `help ${place}`); await shot(p, `phone-help-${place}`); }
+        await p.getByRole('button', { name: 'Le poser tout fait' }).tap();
+        if (n === 1) {
+          await p.getByRole('button', { name: 'Chapeau' }).tap();
+          const box = await p.locator('.pad-canvas').boundingBox();
+          const sheet = () => p.locator('.pad-canvas').evaluate((c) => c.toDataURL());
+          const bare = await sheet();
+          await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.12);
+          assert.notEqual(await sheet(), bare, 'the hat is on the sheet');
+        }
+        await p.locator('.pad-canvas').scrollIntoViewIfNeeded();
+        await shot(p, `phone-model-${place}-${n}`);
+        await p.getByRole('button', { name: 'Lui donner vie' }).tap();
+        // One drawing each, as asked.
+        await p.getByText('Tu as tout envoyé').waitFor();
+      }
+      await host.getByText('3 créatures à l’écran').waitFor();
+      await sleep(3200);
+      await shot(host, `scenery-${place}`);
+      await host.getByRole('button', { name: 'C’est fini' }).click();
+      // No parade, as asked.
+      await host.getByText('Bravo les artistes').waitFor({ timeout: 1500 });
+      await host.getByRole('button', { name: i === 3 ? 'Terminer' : 'Décor suivant' }).click();
+    }
+    await host.getByText('Rejouer avec les mêmes joueurs').click();
+    for (const p of phones) await p.getByText('Je suis prêt').tap();
+    await host.locator('.pg-bar', { hasText: '1 / 4' }).waitFor();
+    await host.getByText('Prenez votre temps').waitFor();
+    // A model goes away in one go.
+    const [ana] = phones;
+    await ana.getByRole('button', { name: 'Aide-moi à dessiner' }).tap();
+    await ana.locator('.pad-models').first().locator('button').first().tap();
+    await ana.getByRole('button', { name: 'Le poser tout fait' }).tap();
+    await ana.getByRole('button', { name: 'Annuler' }).tap();
+    assert.ok(await ana.getByRole('button', { name: 'Lui donner vie' }).isDisabled(), 'nothing left on the sheet');
+    for (const p of phones) host.problems.push(...p.problems);
+    return host;
+  });
+}
 
 scenario('evening: L’orchestre', async () => {
   const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
@@ -1702,7 +1782,7 @@ scenario('evening: Synchro, teams', async () => {
 
 scenario('evening: a drawing keeps its shape on the big screen', async () => {
   const { host, phones } = await party(['Ana', 'Bob']);
-  await openGame(host, phones, 'world', 3);
+  await openWorld(host, phones, ['La mer', 'La forêt', 'L’espace']);
   const sheet = phones[0].locator('.pad-canvas');
   await sheet.waitFor();
   // A "1": thin, and not the same once mirrored.

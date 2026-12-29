@@ -74,6 +74,6 @@ const GAMES = {
   bomb: { name: 'La patate chaude', min: 2, max: 16, rounds: [3, 5, 8], Game: Bomb },
 };
 
-const createParty = (room, kind, rounds, draw) => new GAMES[kind].Game(room, kind, GAMES[kind], rounds, draw);
+const createParty = (room, kind, rounds, draw, settings) => new GAMES[kind].Game(room, kind, GAMES[kind], rounds, draw, settings);
 
 module.exports = { GAMES, createParty };

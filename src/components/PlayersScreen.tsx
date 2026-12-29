@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useMenuMusic } from '../lib/menuMusic';
+import { forgetName, loadNames } from '../lib/names';
 import { PlayerProfile, deleteProfile, getProfiles } from '../lib/platform';
 
 const KIND_LABEL: Record<string, string> = {
@@ -39,10 +40,13 @@ function PlayerCard({ player, onDelete }: { player: PlayerProfile; onDelete: () 
   );
 }
 
-export function PlayersScreen({ onExit }: { onExit: () => void }) {
+/** `onNames`: the names left, once one is forgotten. */
+export function PlayersScreen({ onExit, onNames }: { onExit: () => void; onNames: (names: string[]) => void }) {
   useMenuMusic();
   const [players, setPlayers] = useState<PlayerProfile[] | null>(null);
   const [error, setError] = useState('');
+  const [names, setNames] = useState(loadNames);
+  const forget = (name: string) => { const left = forgetName(name); setNames(left); onNames(left); };
   const run = (request: Promise<PlayerProfile[]>) => {
     setError('');
     request.then(setPlayers).catch((e: Error) => setError(e.message));
@@ -66,6 +70,13 @@ export function PlayersScreen({ onExit }: { onExit: () => void }) {
         {players?.map((p) => <PlayerCard key={p.id} player={p} onDelete={() => run(deleteProfile(p.id))} />)}
         {players?.length === 0 && (
           <p className="quiz-hint">Personne pour l'instant. Les joueurs cochent « Garder ma progression » en rejoignant une partie en ligne.</p>
+        )}
+        {names.length > 0 && (
+          <section className="known-players" aria-labelledby="known-players">
+            <h2 id="known-players">Prénoms proposés</h2>
+            <p className="quiz-hint">Les téléphones qui scannent le code les proposent. Touche un prénom pour l'oublier.</p>
+            <ul>{names.map((name) => <li key={name}><button className="btn-ghost btn-small" onClick={() => forget(name)} aria-label={`Oublier ${name}`}>{name} ✕</button></li>)}</ul>
+          </section>
         )}
       </div>
     </div>

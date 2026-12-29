@@ -70,6 +70,9 @@ button.pg-tile:hover { transform: translateY(-3px); }
 .pg-rules { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 1.3em; font: 700 clamp(18px, 1.35vw, 26px)/1.35 var(--font-body); }
 .pg-duo { margin: 0; padding: 0.4em 0.9em; border-radius: 1.2em; background: rgba(255, 255, 255, 0.55); }
 .pg-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 800 17px var(--font-body); }
+.pg-more .pg-choices { margin-top: 14px; }
+.pg-more summary { width: max-content; padding: 10px 0; font: 800 clamp(17px, 1.1vw, 24px) var(--font-body); text-decoration: underline; cursor: pointer; }
+.pg-more summary:focus-visible { outline: 4px solid #2b0a2f; outline-offset: 3px; }
 .pg-sheet .qz-cat[aria-pressed="true"] { background: #2b0a2f; color: #fff; }
 .pg-sheet .qz-cat:hover:not([aria-pressed="true"]) { background: #fff; color: #2b0a2f; }
 
@@ -265,3 +268,8 @@ button.pg-tile:hover { transform: translateY(-3px); }
   .pg-votes li { grid-template-columns: 34% minmax(0, 1fr) 34px; }
 }
 @media (prefers-reduced-motion: reduce) { .pg-screen *, .pg-tile, .pg-btn { animation: none !important; transition: none !important; } }
+
+/* Names offered to the phones, on the players screen. */
+.known-players h2 { margin: 24px 0 6px; font-size: 20px; }
+.known-players ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.known-players button { min-height: 44px; }

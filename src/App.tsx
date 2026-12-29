@@ -191,7 +191,7 @@ function App() {
             game={game}
             joinUrl={joinUrl}
             onBlindTest={(query) => openBlindTest(query ?? null)}
-            onParty={(id, rounds) => send({ type: 'start_party', game: id, rounds })}
+            onParty={(id, rounds, settings) => send({ type: 'start_party', game: id, rounds, settings })}
             onSurprise={startSurprise}
             onEvening={() => setCurrentScreen('evening')}
             onNewEvening={newEvening}
@@ -245,7 +245,7 @@ function App() {
           />
         )}
 
-        {currentScreen === 'players' && <PlayersScreen onExit={() => setCurrentScreen('home')} />}
+        {currentScreen === 'players' && <PlayersScreen onExit={() => setCurrentScreen('home')} onNames={(names) => send({ type: 'guests', names })} />}
         {currentScreen === 'reports' && <ReportsScreen onExit={() => setCurrentScreen('home')} />}
 
         {currentScreen === 'cinema' && (

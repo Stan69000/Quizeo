@@ -57,8 +57,8 @@ export const GAMES: Record<GameId, GameInfo> = {
     rules: ['Chacun écrit une phrase drôle, un autre la dessine.', 'Le suivant décrit le dessin, sans avoir vu la phrase, et ainsi de suite.', 'À la fin, l’écran raconte chaque histoire. Personne ne perd.'],
   },
   world: {
-    name: 'Le grand écran vivant', line: 'Tes dessins prennent vie sur la télé', mood: 'Dessin', min: 2, max: 20, minutes: 5, rounds: [1, 2, 3],
-    rules: ['Dessine une créature sur ton téléphone.', 'Envoie-la : elle nage, saute ou flotte aussitôt ici.', 'Fais-la bouger, puis dessine la suivante.'],
+    name: 'Le grand écran vivant', line: 'Tes dessins prennent vie sur la télé', mood: 'Dessin', min: 2, max: 20, minutes: 10, rounds: [1, 2, 3],
+    rules: ['Dessine une créature sur ton téléphone.', 'Envoie-la : elle nage, vole ou danse aussitôt ici.', 'Fais-la bouger, puis dessine la suivante.'],
   },
   band: {
     name: 'L’orchestre', line: 'Chaque téléphone devient un instrument', mood: 'Musique et rythme', min: 2, max: 12, minutes: 4, rounds: [1, 3, 5],

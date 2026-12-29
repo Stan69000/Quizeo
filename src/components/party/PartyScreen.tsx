@@ -81,7 +81,7 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
       <div className="screen quiz-screen net-screen">
         <NetworkFinal
           rankings={state.players} teams={state.teams} theme={party.name} together={party.together} closed={state.closed}
-          onReplay={() => send({ type: 'start_party', game: party.game, rounds: party.rounds })}
+          onReplay={() => send({ type: 'start_party', game: party.game, rounds: party.rounds, settings: party.settings })}
           onEvening={state.evening.games.length > 0 ? onEvening : undefined}
           onClose={onHome}
         />
@@ -178,6 +178,7 @@ function Timer({ party }: { party: PartyView }) {
     const timer = window.setInterval(() => setLeft(Math.max(0, end - performance.now())), 200);
     return () => window.clearInterval(timer);
   }, [party]);
+  if (party.endless) return <div className="pg-timer"><span>{party.paused ? 'Pause' : 'Prenez votre temps'}</span></div>;
   if (party.hidden) return <div className="pg-timer"><span>{party.paused ? 'Pause' : 'Tic, tac…'}</span></div>;
   return (
     <div className="pg-timer" role="timer" aria-label={`${Math.ceil(left / 1000)} secondes`}>

@@ -43,6 +43,7 @@ function partyTimer(msg) {
   const wrap = el('div', 'timer-wrap');
   const bar = el('div', 'timer-bar');
   wrap.append(bar);
+  if (msg.endless) { wrap.hidden = true; return wrap; }
   const end = performance.now() + msg.remaining_ms;
   const draw = () => {
     const ratio = Math.max(0, msg.paused ? msg.remaining_ms : end - performance.now()) / msg.duration_ms;
@@ -213,6 +214,7 @@ function chainParts(msg) {
 }
 
 function worldParts(msg) {
+  if (padHelp.round !== msg.round) { resetHelp(); padHelp.round = msg.round; }
   const parts = [el('h1', 'party-question', msg.full ? 'Tu as tout envoyé' : msg.question)];
   const mine = [];
   if (msg.sent) {
@@ -225,7 +227,7 @@ function worldParts(msg) {
     mine.push(tricks);
   }
   if (msg.full) return [...parts, ...mine, el('p', 'party-note', 'Bravo ! Regarde-les vivre sur le grand écran.')];
-  return [...parts, ...(msg.sent ? mine : [el('p', 'party-hint', msg.tip)]), drawingPad(msg.strokes, msg.paused, { text: 'Lui donner vie', onClick: () => wsSend('party_done') })];
+  return [...parts, ...(msg.sent ? mine : [el('p', 'party-hint', msg.tip)]), drawingPad(msg.strokes, msg.paused, { text: 'Lui donner vie', onClick: () => wsSend('party_done') }, MODELS[msg.place])];
 }
 
 const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts, sync: syncParts, ...TALK_PARTS };

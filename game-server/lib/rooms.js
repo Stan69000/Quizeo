@@ -416,7 +416,7 @@ class Room {
     }
   }
 
-  startParty(kind, rounds) {
+  startParty(kind, rounds, settings) {
     if (this.phase === 'final') this.newGame();
     if (this.phase !== 'lobby' || !Object.hasOwn(GAMES, kind)) return;
     const { min, max, rounds: choices, name } = GAMES[kind];
@@ -428,7 +428,7 @@ class Room {
     this.playersChanged();
     this.theme = name;
     this.phase = 'party';
-    this.party = createParty(this, kind, rounds, draw);
+    this.party = createParty(this, kind, rounds, draw, settings);
     this.party.start();
   }
 
@@ -517,7 +517,7 @@ class Room {
       case 'guests':
         if (Array.isArray(msg.names)) this.guests = msg.names.slice(0, MAX_GUESTS).map(cleanName).filter(Boolean);
         break;
-      case 'start_party': this.startParty(msg.game, msg.rounds); break;
+      case 'start_party': this.startParty(msg.game, msg.rounds, msg.settings); break;
       case 'party_next': if (this.phase === 'party') this.party.advance(); break;
       case 'party_clock': if (this.phase === 'party') this.party.hostClock?.(msg); break;
       case 'pause':
