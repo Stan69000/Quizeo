@@ -38,7 +38,7 @@ export function EveningScreen({ game, next, onNext, onOtherGame, onNewEvening }:
   const { games, rankings } = evening;
   const from = Math.max(0, games.length - COLUMNS);
   const online = players.filter((p) => p.connected).length;
-  const problem = missing(next, online);
+  const problem = missing(next, online, players.filter((p) => p.bot).length);
   const gone = closed || phase === 'error';
 
   return (

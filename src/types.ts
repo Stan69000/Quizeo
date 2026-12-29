@@ -122,6 +122,8 @@ export interface NetworkPlayer {
   streak: number;
   rank: number;
   connected: boolean;
+  /** Made up by the server, to complete a small group. */
+  bot?: boolean;
   /** Games won in this room. */
   wins: number;
   team: number | null;
@@ -188,6 +190,10 @@ export interface NetworkReveal {
 export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band' | 'sync'
   | 'spy' | 'dial' | 'taboo' | 'mime' | 'list' | 'wolf' | 'lie' | 'bomb';
 
+export type WorldPlace = 'sea' | 'forest' | 'space' | 'sky' | 'city' | 'ice' | 'castle' | 'dance';
+/** Le grand écran vivant, as chosen by the host. `places`: empty for a surprise, `minutes`: 0 for no limit, `each`: drawings per player. */
+export interface WorldSettings { places: WorldPlace[]; minutes: number; each: number; pace: 'calm' | 'normal' | 'wild'; parade: boolean }
+
 export type WolfRole = 'wolf' | 'seer' | 'thief' | 'watcher' | 'fool' | 'villager';
 
 export interface PartyOption {
@@ -248,7 +254,10 @@ export interface PartyView {
   stories?: number;
   pages?: StoryPage[];
   /** Le grand écran vivant. */
-  place?: 'sea' | 'forest' | 'space' | null;
+  place?: WorldPlace | null;
+  settings?: WorldSettings;
+  /** No limit of time: no clock to show. */
+  endless?: boolean;
   /** L'orchestre. `lead`, `length` and notes are in beats. */
   bpm?: number;
   lead?: number;
@@ -315,7 +324,8 @@ export type HostOutMessage =
   | { type: 'next_round' }
   /** First names of the previous evenings, offered to the phones that scan the code. */
   | { type: 'guests'; names: string[] }
-  | { type: 'start_party'; game: PartyGameId; rounds: number }
+  | { type: 'start_party'; game: PartyGameId; rounds: number; settings?: WorldSettings }
+  | { type: 'add_bot' }
   | { type: 'party_next' }
   | { type: 'party_clock'; at: number }
   | { type: 'end_game' }

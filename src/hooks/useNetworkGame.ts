@@ -218,7 +218,7 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
           if (keep) sessionStorage.setItem(ROOM_KEY, JSON.stringify(room));
         }
         if (msg.type === 'room_created' || msg.type === 'host_rejoined') ws.send(JSON.stringify({ type: 'guests', names: loadNames() }));
-        if (msg.type === 'players') rememberNames(msg.players.map((p) => p.name));
+        if (msg.type === 'players') rememberNames(msg.players.filter((p) => !p.bot).map((p) => p.name));
         if (msg.type === 'host_rejoined' && room) {
           const { pin } = room;
           setState((prev) => ({ ...prev, pin }));

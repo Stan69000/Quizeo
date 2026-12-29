@@ -45,12 +45,16 @@ function drawingView(strokes) {
   return canvas;
 }
 
-/** `done`: text of a last button, once something is drawn, and what it does. */
-function drawingPad(strokes, disabled, done) {
+/** What is chosen in the help, kept when the screen is drawn again: `open`, `guide` to trace over, `part` about to be placed. */
+const padHelp = {};
+const resetHelp = () => Object.assign(padHelp, { open: false, guide: null, part: null });
+
+/** `done`: text of a last button, once something is drawn, and what it does. `models`: drawings offered to those who cannot draw. */
+function drawingPad(strokes, disabled, done, models) {
   const box = el('div', 'pad');
   const { canvas, segment, show } = sheet('Ta feuille de dessin');
   const mine = strokes.map(s => ({ ...s, points: [...s.points] }));
-  const finish = done && partyButton('btn-primary party-btn', done.text, () => { if (current) return; finish.disabled = true; done.onClick(); });
+  const finish = done && partyButton('btn-primary party-btn', done.text, () => { if (current) return; finish.disabled = true; resetHelp(); done.onClick(); });
   const sync = () => { if (finish) finish.disabled = disabled || !mine.length; };
   const redraw = () => { show(mine); sync(); showFull(); };
 
@@ -85,9 +89,23 @@ function drawingPad(strokes, disabled, done) {
     segment(current, Math.max(0, points.length - 4));
     timer ??= setTimeout(flush, SEND_EVERY_MS);
   };
+  /** Adds ready-made strokes in one go, as one thing to undo. */
+  const stamp = (shapes) => {
+    if (disabled || current) return;
+    const added = shapes.map((s, i) => ({ ...s, ...(i ? { joined: true } : {}) }));
+    if (used() + added.reduce((n, s) => n + s.points.length / 2, 0) > MAX_POINTS || mine.length + added.length > MAX_STROKES) { full.hidden = false; return; }
+    mine.push(...added);
+    redraw();
+    wsSend('party_ink', { op: 'stamp', strokes: shapes });
+  };
   canvas.addEventListener('pointerdown', (e) => {
     if (disabled || finger !== null) return;
     e.preventDefault();
+    if (models && padHelp.part) {
+      const r = canvas.getBoundingClientRect();
+      stamp(placePart(padHelp.part, (1000 * (e.clientX - r.left)) / r.width, (1000 * (e.clientY - r.top)) / r.height, penInk()));
+      return;
+    }
     room = MAX_POINTS - used();
     if (room <= 0 || mine.length >= MAX_STROKES) { showFull(); return; }
     finger = e.pointerId;
@@ -127,10 +145,76 @@ function drawingPad(strokes, disabled, done) {
     btn.setAttribute('aria-pressed', i === pad.size);
     sizes.append(btn);
   });
-  const undo = partyButton('small-btn', 'Annuler', () => { if (current || !mine.length) return; mine.pop(); redraw(); wsSend('party_ink', { op: 'undo' }); });
+  const undo = partyButton('small-btn', 'Annuler', () => { if (current || !mine.length) return; while (mine.pop().joined); redraw(); wsSend('party_ink', { op: 'undo' }); });
   const clear = partyButton('small-btn', 'Effacer', () => { if (current || !mine.length) return; mine.length = 0; redraw(); wsSend('party_ink', { op: 'clear' }); });
   sizes.append(undo, clear);
-  box.append(canvas, full, inks, sizes);
+  if (models) box.append(...helpParts(canvas, models, disabled, stamp), full, inks, sizes);
+  else box.append(canvas, full, inks, sizes);
   if (finish) box.append(finish);
   return box;
+}
+
+const penInk = () => (pad.color === ERASER ? 0 : pad.color);
+
+/** The sheet, with a model to trace over it, and the help under it. */
+function helpParts(canvas, models, disabled, stamp) {
+  const holder = el('div', 'pad-sheet');
+  const guide = el('canvas', 'pad-guide');
+  guide.width = guide.height = 1000;
+  guide.setAttribute('aria-hidden', 'true');
+  holder.append(canvas, guide);
+  const help = el('div', 'pad-help');
+
+  const paintOn = (target, strokes, zoom = 1) => {
+    const ctx = target.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, target.width, target.height);
+    const scale = (target.width / 1000) * zoom;
+    ctx.setTransform(scale, 0, 0, scale, 500 * (target.width / 1000 - scale), 500 * (target.width / 1000 - scale));
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const { color, size, points } of strokes) {
+      ctx.strokeStyle = INKS[color][1];
+      ctx.lineWidth = WIDTHS[size][1] * (target === guide ? 1 : 1.6 / zoom);
+      ctx.beginPath();
+      ctx.moveTo(points[0], points[1]);
+      for (let i = points.length > 2 ? 2 : 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+      ctx.stroke();
+    }
+  };
+  const card = (name, strokes, pressed, onClick, zoom) => {
+    const btn = partyButton('pad-model', '', onClick);
+    const picture = el('canvas');
+    picture.width = picture.height = 220;
+    paintOn(picture, strokes, zoom);
+    btn.append(picture, el('span', '', name));
+    if (pressed !== null) btn.setAttribute('aria-pressed', pressed);
+    btn.disabled = disabled;
+    return btn;
+  };
+  const small = (text, pressed, onClick) => {
+    const btn = partyButton('small-btn', text, onClick);
+    if (pressed !== null) btn.setAttribute('aria-pressed', pressed);
+    btn.disabled = disabled;
+    return btn;
+  };
+  // What was chosen goes on the sheet: it must be in sight.
+  const change = (what) => { Object.assign(padHelp, what); draw(); if (what.guide || what.part) holder.scrollIntoView({ block: 'nearest' }); };
+  function draw() {
+    const model = models.find(m => m.name === padHelp.guide);
+    guide.hidden = !model;
+    if (model) paintOn(guide, model.strokes(0));
+    const toggle = small(padHelp.open ? 'Fermer l’aide' : 'Aide-moi à dessiner', null, () => change(padHelp.open ? { open: false, part: null } : { open: true }));
+    toggle.setAttribute('aria-expanded', Boolean(padHelp.open));
+    help.replaceChildren(toggle);
+    if (!padHelp.open) return;
+    const cards = el('div', 'pad-models');
+    cards.append(...models.map(m => card(m.name, m.strokes(0), m === model, () => change({ guide: m === model ? null : m.name, part: null }))));
+    help.append(el('p', '', model ? 'Repasse sur les traits gris, ou pose le dessin tout fait.' : 'Choisis un modèle.'), cards);
+    if (model) help.append(small('Le poser tout fait', null, () => { stamp(model.strokes(penInk())); change({ guide: null }); }));
+    const parts = el('div', 'pad-models');
+    parts.append(...Object.entries(PARTS_TO_ADD).map(([name, part]) => card(name, part(500, 500, 0), padHelp.part === name, () => change({ part: padHelp.part === name ? null : name }), 1.7)));
+    help.append(el('p', '', padHelp.part ? 'Touche ta feuille pour poser : ' + padHelp.part.toLowerCase() + '. Touche encore l’image pour redessiner.' : 'Ajoute des détails.'), parts);
+  }
+  draw();
+  return [holder, help];
 }

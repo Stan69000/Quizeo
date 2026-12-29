@@ -20,7 +20,7 @@ One code lasts the whole evening: phones follow from one game to the next, and e
 | Photo mystère | Recognise the picture first | 2 to 30 |
 | Tous ensemble | Give the same answer without talking | 2 to 30 |
 | Le téléphone dessiné | A sentence, a drawing, a sentence… | 2 to 12 |
-| Le grand écran vivant | Your drawings come alive on the TV | 2 to 20 |
+| Le grand écran vivant | Your drawings come alive on the TV, in eight sceneries, with models for those who cannot draw | 2 to 20 |
 | L’orchestre | Each phone is an instrument | 2 to 12 |
 | Synchro | Tap at exactly the same moment | 2 to 16 |
 | L’imposteur | One of you has another word and does not know it | 3 to 12 |
@@ -31,6 +31,8 @@ One code lasts the whole evening: phones follow from one game to the next, and e
 | La nuit des loups | Secret roles, one night, one vote | 4 to 16 |
 | Deux vrais, un faux | Find the lie of each player | 2 to 12 |
 | La patate chaude | Say an idea and pass it on before it explodes | 2 to 16 |
+
+Not enough people? The host can add up to eight robots. They play the blind test, Le Bluff, Qui de nous ?, Le bon chiffre, Photo mystère and Le grand écran vivant.
 
 With two or three players, some games switch to a common score.
 

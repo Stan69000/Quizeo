@@ -98,7 +98,8 @@ function App() {
   }, [roomPhase, currentScreen, send]);
 
   const online = players.filter((p) => p.connected).length;
-  const next = queue[0] ?? suggestNext(played, online);
+  const bots = players.filter((p) => p.bot).length;
+  const next = queue[0] ?? suggestNext(played, online, bots);
   const openBlindTest = (query: string | null, chain = false) => {
     setQuickSearch(query);
     setSurprise(query !== null);
@@ -111,7 +112,7 @@ function App() {
     else send({ type: 'start_party', game: id, rounds: defaultRounds(id) });
   };
   const startSurprise = () => {
-    const [first, ...others] = surpriseEvening(online);
+    const [first, ...others] = surpriseEvening(online, bots);
     setQueue(others);
     launch(first);
   };
@@ -191,7 +192,7 @@ function App() {
             game={game}
             joinUrl={joinUrl}
             onBlindTest={(query) => openBlindTest(query ?? null)}
-            onParty={(id, rounds) => send({ type: 'start_party', game: id, rounds })}
+            onParty={(id, rounds, settings) => send({ type: 'start_party', game: id, rounds, settings })}
             onSurprise={startSurprise}
             onEvening={() => setCurrentScreen('evening')}
             onNewEvening={newEvening}
@@ -245,7 +246,7 @@ function App() {
           />
         )}
 
-        {currentScreen === 'players' && <PlayersScreen onExit={() => setCurrentScreen('home')} />}
+        {currentScreen === 'players' && <PlayersScreen onExit={() => setCurrentScreen('home')} onNames={(names) => send({ type: 'guests', names })} />}
         {currentScreen === 'reports' && <ReportsScreen onExit={() => setCurrentScreen('home')} />}
 
         {currentScreen === 'cinema' && (

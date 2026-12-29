@@ -20,6 +20,7 @@
 const crypto = require('crypto');
 const { WebSocket } = require('ws');
 const { createLimiter } = require('./auth');
+const { Bot, BOT_GAMES, BOT_NAMES, MAX_BOTS } = require('./bots');
 const { createJibes } = require('./jibes');
 const { GAMES, createParty } = require('./party');
 const { cleanTrack, text, KINDS } = require('./reports');
@@ -82,6 +83,11 @@ const freshGame = () => ({
   lives: null, out: null, lockedUntil: 0, missed: false, exempt: false, spectator: false,
 });
 
+const newPlayer = (name, more) => ({
+  ...freshGame(), name, token: newToken(), ws: null, latency: 0, pingSentAt: 0, reactedAt: 0,
+  team: null, profileKey: null, wins: 0, evening: [], bot: false, ...more,
+});
+
 class Room {
   constructor(pin) {
     this.pin = pin;
@@ -135,7 +141,7 @@ class Room {
 
   rankings() {
     return this.ranked()
-      .map((p, i) => ({ rank: i + 1, name: p.name, score: p.score, streak: p.streak, team: p.team, wins: p.wins, lives: p.lives, out: p.out, connected: Boolean(p.ws) }));
+      .map((p, i) => ({ rank: i + 1, name: p.name, score: p.score, streak: p.streak, team: p.team, wins: p.wins, lives: p.lives, out: p.out, connected: Boolean(p.ws), bot: p.bot }));
   }
 
   /** With lives, whoever stayed in longest comes first, whatever the points. */
@@ -416,20 +422,33 @@ class Room {
     }
   }
 
-  startParty(kind, rounds) {
+  startParty(kind, rounds, settings) {
     if (this.phase === 'final') this.newGame();
     if (this.phase !== 'lobby' || !Object.hasOwn(GAMES, kind)) return;
     const { min, max, rounds: choices, name } = GAMES[kind];
     const count = this.connected().length;
     if (count < min || count > max || !choices.includes(rounds)) return;
+    const bots = this.connected().filter((p) => p.bot).length;
+    if (bots && (bots === count || !BOT_GAMES.includes(kind))) return;
     this.dropAbsent();
     this.options = noOptions();
     for (const p of this.players.values()) p.team = null;
     this.playersChanged();
     this.theme = name;
     this.phase = 'party';
-    this.party = createParty(this, kind, rounds, draw);
+    this.party = createParty(this, kind, rounds, draw, settings);
     this.party.start();
+  }
+
+  /** A made-up player, for a group too small. Removed like the others. */
+  addBot() {
+    const name = BOT_NAMES.find((n) => ![...this.players.keys(), ...this.away.keys()].some((taken) => sameName(taken, n)));
+    if (this.phase !== 'lobby' || !name || this.players.size >= MAX_PLAYERS || [...this.players.values()].filter((p) => p.bot).length >= MAX_BOTS) return;
+    const player = newPlayer(name, { bot: true });
+    this.joinSmallestTeam(player);
+    this.players.set(name, player);
+    if (this.players.size > 1) this.versus = true;
+    this.attachPlayer(new Bot(this, (msg) => { if (this.players.get(name) === player) this.onPlayerMessage(player, msg); }), player);
   }
 
   // ── Host ──────────────────────────────────────────────────────────────────
@@ -517,7 +536,8 @@ class Room {
       case 'guests':
         if (Array.isArray(msg.names)) this.guests = msg.names.slice(0, MAX_GUESTS).map(cleanName).filter(Boolean);
         break;
-      case 'start_party': this.startParty(msg.game, msg.rounds); break;
+      case 'add_bot': this.addBot(); break;
+      case 'start_party': this.startParty(msg.game, msg.rounds, msg.settings); break;
       case 'party_next': if (this.phase === 'party') this.party.advance(); break;
       case 'party_clock': if (this.phase === 'party') this.party.hostClock?.(msg); break;
       case 'pause':
@@ -719,10 +739,7 @@ function connectPlayer(ws, params, ip) {
   // No head start for latecomers, and no life lost on a question already under way.
   const started = room.options.lives && room.phase !== 'lobby';
   const lives = started ? Math.min(LIVES, ...room.alive().map((p) => p.lives)) : null;
-  const player = {
-    ...freshGame(), name, token: newToken(), ws: null, latency: 0, pingSentAt: 0, reactedAt: 0,
-    team: null, profileKey: null, wins: past?.wins ?? 0, evening: past?.evening ?? [], lives, exempt: room.phase === 'playing',
-  };
+  const player = newPlayer(name, { wins: past?.wins ?? 0, evening: past?.evening ?? [], lives, exempt: room.phase === 'playing' });
   room.joinSmallestTeam(player);
   if (past) room.away.delete(past.name);
   room.players.set(name, player);

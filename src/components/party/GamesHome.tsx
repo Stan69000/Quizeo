@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { NetworkGame } from '../../hooks/useNetworkGame';
-import { PartyGameId } from '../../types';
+import { PartyGameId, WorldSettings } from '../../types';
 import { useMenuMusic } from '../../lib/menuMusic';
 import { getReports } from '../../lib/platform';
 import { THEMES, randomMusic } from '../../lib/musicPicks';
@@ -10,14 +10,15 @@ import { toggleFullscreen } from '../../lib/fullscreen';
 import { Confetti, Crowd, StringLights } from '../PartyScene';
 import { MusicButton } from '../MusicButton';
 import { QrCode } from '../QrCode';
-import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, missing, roundsLabel } from './games';
+import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, MAX_BOTS, missing, roundsLabel } from './games';
+import { DEFAULT_WORLD, WorldOptions } from './WorldSettings';
 import '../HomeScreen.css';
 
 interface GamesHomeProps {
   game: NetworkGame;
   joinUrl: string;
   onBlindTest: (query?: string) => void;
-  onParty: (id: PartyGameId, rounds: number) => void;
+  onParty: (id: PartyGameId, rounds: number, settings?: WorldSettings) => void;
   onSurprise: () => void;
   onEvening: () => void;
   onNewEvening: () => void;
@@ -37,6 +38,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
   const [mood, setMood] = useState<Mood | null>(null);
   const [reportCount, setReportCount] = useState(0);
   const players = state.players.filter((p) => p.connected);
+  const bots = players.filter((p) => p.bot).length;
   const lost = state.phase === 'error' || state.closed;
 
   useEffect(() => { getReports().then((d) => setReportCount(d.reports.length)).catch(() => {}); }, []);
@@ -64,7 +66,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
       <div className="pg-columns">
         <main className="pg-main">
           {open ? (
-            <GameSheet key={open} id={open} players={players.length} onBack={() => setOpen(null)} onBlindTest={onBlindTest} onParty={onParty} />
+            <GameSheet key={open} id={open} players={players.length} bots={bots} onBack={() => setOpen(null)} onBlindTest={onBlindTest} onParty={onParty} />
           ) : (
             <>
             <div className="pg-moods" role="group" aria-label="Envie de">
@@ -75,7 +77,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
               {!mood && <div className="pg-tile pg-tile--surprise">
                 <span className="pg-tile-name">On ne choisit pas</span>
                 <span>Trois jeux à la suite{players.length < 2 && ', dès 2 joueurs'}</span>
-                <button className="pg-btn" onClick={onSurprise} disabled={players.length < 2}>Soirée surprise</button>
+                <button className="pg-btn" onClick={onSurprise} disabled={players.length < 2 || bots === players.length}>Soirée surprise</button>
               </div>}
               {GAME_IDS.filter((id) => !mood || GAMES[id].mood === mood).map((id) => (
                 <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
@@ -113,6 +115,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
                 ))}
                 {players.length > SHOWN && <li>et {players.length - SHOWN} autres</li>}
               </ul>
+              {bots < MAX_BOTS && <button className="pg-line-btn" onClick={() => game.send({ type: 'add_bot' })} title="Un joueur fictif, pour compléter la salle">Ajouter un robot</button>}
               {state.evening.games.length > 0 && <button className="pg-line-btn" onClick={onEvening}>Classement de la soirée</button>}
             </>
           )}
@@ -125,15 +128,17 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
 interface GameSheetProps {
   id: GameId;
   players: number;
+  bots: number;
   onBack: () => void;
   onBlindTest: (query?: string) => void;
-  onParty: (id: PartyGameId, rounds: number) => void;
+  onParty: (id: PartyGameId, rounds: number, settings?: WorldSettings) => void;
 }
 
-function GameSheet({ id, players, onBack, onBlindTest, onParty }: GameSheetProps) {
+function GameSheet({ id, players, bots, onBack, onBlindTest, onParty }: GameSheetProps) {
   const { name, min, max, minutes, rounds, duo } = GAMES[id];
   const [count, setCount] = useState(defaultRounds(id));
-  const problem = missing(id, players);
+  const [world, setWorld] = useState(DEFAULT_WORLD);
+  const problem = missing(id, players, bots);
 
   return (
     <section className={`pg-sheet pg-${id}`} aria-labelledby="pg-sheet-name">
@@ -162,10 +167,11 @@ function GameSheet({ id, players, onBack, onBlindTest, onParty }: GameSheetProps
         <>
           <div className="pg-choices" role="group" aria-label={roundsLabel(id)}>
             <span>{roundsLabel(id)}</span>
-            {rounds.map((n) => <button key={n} className="qz-cat" aria-pressed={n === count} onClick={() => setCount(n)}>{n}</button>)}
+            {rounds.map((n) => <button key={n} className="qz-cat" aria-pressed={n === count && !(id === 'world' && world.places.length)} onClick={() => { setCount(n); setWorld((s) => ({ ...s, places: [] })); }}>{n}</button>)}
           </div>
+          {id === 'world' && <WorldOptions settings={world} onChange={setWorld} />}
           <div className="pg-surprise">
-            <button className="pg-btn pg-btn--white" onClick={() => onParty(id, count)} disabled={Boolean(problem)}>
+            <button className="pg-btn pg-btn--white" onClick={() => onParty(id, count, id === 'world' ? world : undefined)} disabled={Boolean(problem)}>
               {problem || `Lancer pour ${players} joueurs`}
             </button>
           </div>

@@ -10,6 +10,12 @@ export function loadNames(): string[] {
   } catch { return []; }
 }
 
+export function forgetName(name: string): string[] {
+  const names = loadNames().filter((n) => n !== name);
+  try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch { /* private browsing */ }
+  return names;
+}
+
 export function rememberNames(players: string[]): string[] {
   const known = loadNames();
   const names = players.map((p) => p.trim()).filter((p) => p && !/^Joueur \d+$/.test(p));
