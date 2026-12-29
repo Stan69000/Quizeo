@@ -10,7 +10,7 @@ import { toggleFullscreen } from '../../lib/fullscreen';
 import { Confetti, Crowd, StringLights } from '../PartyScene';
 import { MusicButton } from '../MusicButton';
 import { QrCode } from '../QrCode';
-import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, MAX_BOTS, missing, roundsLabel } from './games';
+import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, MAX_BOTS, missing, roundsLabel, withBots } from './games';
 import { DEFAULT_WORLD, WorldOptions } from './WorldSettings';
 import '../HomeScreen.css';
 
@@ -81,7 +81,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
               </div>}
               {GAME_IDS.filter((id) => !mood || GAMES[id].mood === mood).map((id) => (
                 <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
-                  <span className="pg-tile-head"><GameArt id={id} /><small><span>{Math.max(2, GAMES[id].min)}-{GAMES[id].max} joueurs</span> <span>{GAMES[id].minutes} min</span></small></span>
+                  <span className="pg-tile-head"><GameArt id={id} /><small><span>{Math.max(2, GAMES[id].min)}-{GAMES[id].max} joueurs</span> <span>{GAMES[id].minutes} min</span>{withBots(id) && <span className="pg-tag">Avec robots</span>}</small></span>
                   <span className="pg-tile-name">{unbroken(GAMES[id].name)}</span>
                   <span>{unbroken(GAMES[id].line)}</span>
                 </button>
@@ -116,6 +116,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
                 {players.length > SHOWN && <li>et {players.length - SHOWN} autres</li>}
               </ul>
               {bots < MAX_BOTS && <button className="pg-line-btn" onClick={() => game.send({ type: 'add_bot' })} title="Un joueur fictif, pour compléter la salle">Ajouter un robot</button>}
+              {bots > 0 && <p>Les robots jouent aux jeux marqués « Avec robots ».</p>}
               {state.evening.games.length > 0 && <button className="pg-line-btn" onClick={onEvening}>Classement de la soirée</button>}
             </>
           )}
@@ -147,7 +148,7 @@ function GameSheet({ id, players, bots, onBack, onBlindTest, onParty }: GameShee
         <GameArt id={id} />
         <div>
           <h2 id="pg-sheet-name">{name}</h2>
-          <p>{Math.max(2, min)} à {max} joueurs · {minutes} min</p>
+          <p>{Math.max(2, min)} à {max} joueurs · {minutes} min · {withBots(id) ? 'avec ou sans robots' : 'sans robots'}</p>
         </div>
       </div>
       <Rules id={id} />

@@ -37,9 +37,10 @@
 .pg-moods button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #2b0a2f; color: #fff; font: 800 clamp(16px, 1.05vw, 22px) var(--font-body); cursor: pointer; }
 .pg-moods button[aria-pressed="true"] { background: #fff; color: #2b0a2f; }
 .pg-moods button:focus-visible { outline: 4px solid #ffd23f; outline-offset: 2px; }
-.pg-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.pg-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; }
 .pg-tile .pg-art { width: clamp(46px, 3.4vw, 66px); height: clamp(46px, 3.4vw, 66px); }
 .pg-tile small { white-space: nowrap; display: flex; flex-direction: column; font-size: clamp(14px, 0.95vw, 20px); font-weight: 800; line-height: 1.25; text-align: right; }
+.pg-tag { align-self: flex-end; margin-top: 4px; padding: 0.1em 0.45em; border-radius: 999px; background: #2b0a2f; color: #fff; }
 .pg-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: clamp(150px, 17vh, 260px); padding: 14px 16px; border: 0; border-radius: 28px;
   background: var(--game); color: #2b0a2f; box-shadow: 0 7px 0 #2b0a2f; font: 700 clamp(16px, 1.02vw, 21px)/1.25 var(--font-body); text-align: left; cursor: pointer; transition: transform 0.12s;

@@ -114,13 +114,14 @@ export const defaultRounds = (id: GameId) => GAMES[id].rounds[LONG.includes(id) 
 
 /** Games that made-up players can play. Same list in game-server/lib/bots.js. */
 const BOT_GAMES: GameId[] = ['blind', 'bluff', 'who', 'number', 'photo', 'world'];
+export const withBots = (id: GameId) => BOT_GAMES.includes(id);
 export const MAX_BOTS = 8;
 
 const canPlay = (id: GameId, players: number, bots: number) => !missing(id, players, bots);
 
 /** Why this game cannot start, or nothing. */
 export function missing(id: GameId, players: number, bots: number): string {
-  if (bots && !BOT_GAMES.includes(id)) return 'Les robots ne savent pas jouer à ce jeu';
+  if (bots && !withBots(id)) return 'Les robots ne savent pas jouer à ce jeu';
   if (bots && bots === players) return 'Il faut au moins un vrai joueur';
   const { min, max } = GAMES[id];
   if (players < min) return `Il faut au moins ${min} joueur${min > 1 ? 's' : ''}`;

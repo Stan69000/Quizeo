@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { WebSocket as Socket } from '../game-server/node_modules/ws/wrapper.mjs';
 import questions from '../game-server/lib/questions.js';
+import { BOT_GAMES } from '../game-server/lib/bots.js';
 
 const { QUESTIONS } = questions;
 const PORT = Number(process.env.PORT) || 3987;
@@ -1703,6 +1704,9 @@ scenario('robots: they fill the room, answer and vote', async () => {
   await sleep(300);
   await shot(host, 'robots-home');
   // Not every game suits them, and they never play alone.
+  const tagged = await host.locator('.pg-tile', { hasText: 'Avec robots' }).evaluateAll((tiles) => tiles.map((t) => t.className.match(/pg-(?!tile)(\w+)/)[1]));
+  assert.deepEqual(tagged.sort(), ['blind', ...BOT_GAMES].sort());
+  await host.getByText('Les robots jouent aux jeux marqués').waitFor();
   await host.locator('.pg-tile.pg-chain').click();
   assert.ok(await host.getByRole('button', { name: 'Les robots ne savent pas jouer à ce jeu' }).isDisabled());
   await host.getByText('Tous les jeux').click();
