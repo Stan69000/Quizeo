@@ -1546,10 +1546,19 @@ scenario('evening: Le téléphone dessiné', async () => {
 scenario('evening: Le grand écran vivant', async () => {
   const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
   await openGame(host, phones, 'world', 3);
+  // One ink per scenery: a drawing from an earlier one must never come back.
+  const inks = { sea: ['Rouge', [224, 43, 43]], forest: ['Vert', [31, 157, 58]], space: ['Orange', [255, 138, 0]] };
+  const inked = (rgb) => host.locator('.pg-world-board > canvas').evaluate((c, [r, g, b]) => {
+    const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] === r && data[i + 1] === g && data[i + 2] === b) n += 1;
+    return n;
+  }, rgb);
   for (const place of ['sea', 'forest', 'space']) {
     await host.locator('.pg-world-board').waitFor();
     await phones[0].getByRole('button', { name: 'Lui donner vie' }).waitFor();
     for (const p of phones) {
+      await p.getByRole('button', { name: inks[place][0], exact: true }).tap();
       await scribble(p);
       if (place === 'sea' && p === phones[0]) { await fits(p, 'world pad'); await shot(p, 'phone-world'); }
       await p.getByRole('button', { name: 'Lui donner vie' }).tap();
@@ -1563,6 +1572,10 @@ scenario('evening: Le grand écran vivant', async () => {
       await shot(phones[0], 'phone-world-sent');
     }
     await sleep(2200);
+    for (const [other, [name, rgb]] of Object.entries(inks)) {
+      const n = await inked(rgb);
+      assert.ok(other === place ? n > 200 : n < 20, `${place}: ${n} pixels of ${name}`);
+    }
     const look = () => host.locator('.pg-world-board canvas').evaluate((c) => c.toDataURL().length);
     const before = await look();
     await phones[0].getByRole('button', { name: 'Tourner' }).tap();
@@ -1576,6 +1589,16 @@ scenario('evening: Le grand écran vivant', async () => {
     await host.getByRole('button', { name: place === 'space' ? 'Terminer' : 'Décor suivant' }).click();
   }
   await host.getByText('Merci les artistes').waitFor();
+  // Another game in the same room starts with an empty sea.
+  await host.getByText('Rejouer avec les mêmes joueurs').click();
+  for (const p of phones) await p.getByText('Je suis prêt').tap();
+  await phones[0].getByRole('button', { name: inks.forest[0], exact: true }).tap();
+  await scribble(phones[0]);
+  await phones[0].getByRole('button', { name: 'Lui donner vie' }).tap();
+  await host.getByText('1 créature à l’écran').waitFor();
+  await sleep(2200);
+  assert.ok(await inked(inks.forest[1]) > 200, 'the new drawing is there');
+  assert.ok(await inked(inks.space[1]) < 20, 'no drawing from the previous game');
   for (const p of phones) host.problems.push(...p.problems);
   return host;
 });

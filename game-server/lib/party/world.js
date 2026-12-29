@@ -26,8 +26,9 @@ class World extends PartyGame {
   begin() {
     this.question = PLACES[(this.round - 1) % PLACES.length];
     this.creatures = [];
-    this.enter('draw', DRAW_MS);
+    // Before the new scenery: the big screen keeps the image of each creature by its number, and numbers start again.
     this.sendAll();
+    this.enter('draw', DRAW_MS);
   }
 
   parade() { return Math.min(PARADE_EACH_MS, Math.floor(PARADE_MS / Math.max(1, this.creatures.length))); }
@@ -58,8 +59,8 @@ class World extends PartyGame {
   sendAll() { this.room.toHost('party_creature', { op: 'all', creatures: this.creatures }); }
 
   resumeHost() {
-    super.resumeHost();
     if (this.round) this.sendAll();
+    super.resumeHost();
   }
 
   team() { return { score: 0, best: 0 }; }
