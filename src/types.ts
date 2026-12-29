@@ -189,7 +189,7 @@ export interface NetworkReveal {
 
 export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band' | 'sync'
   | 'spy' | 'dial' | 'taboo' | 'mime' | 'list' | 'wolf' | 'lie' | 'bomb'
-  | 'race' | 'steal' | 'crazy' | 'lynx' | 'spark' | 'monster' | 'chief' | 'tale';
+  | 'race' | 'steal' | 'crazy' | 'lynx' | 'spark' | 'monster' | 'chief' | 'tale' | 'sport';
 
 export type WorldPlace = 'sea' | 'forest' | 'space' | 'sky' | 'city' | 'ice' | 'castle' | 'dance';
 /** Le grand écran vivant, as chosen by the host. `places`: empty for a surprise, `minutes`: 0 for no limit, `each`: drawings per player. */
@@ -215,7 +215,7 @@ export interface PartyScene { items: { kind: string; colour: string; flip: boole
 export interface PartyView {
   game: PartyGameId;
   name: string;
-  stage: 'intro' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal' | 'secret' | 'clue' | 'debate' | 'guess'
+  stage: 'intro' | 'move' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal' | 'secret' | 'clue' | 'debate' | 'guess'
     | 'pass' | 'talk' | 'fill' | 'check' | 'role' | 'night' | 'dawn' | 'card' | 'hot'
     | 'marks' | 'run' | 'choose' | 'bet' | 'look' | 'ride' | 'follow';
   round: number;
@@ -243,6 +243,9 @@ export interface PartyView {
   loot?: { chest: number; moves: { name: string; act: 'take' | 'guard' | 'steal'; target: string | null; caught: boolean; gain: number }[] };
   /** Vrai ou fou ? */
   crazy?: { truth: boolean | null; bets: { name: string; said: boolean; stake: number; gain: number }[] };
+  /** Défis sportifs. */
+  sport?: { id: string; kind: 'count' | 'hold' | 'light'; call: string; light: 'green' | 'red' | null; ms: number } | null;
+  effort?: { lanes: { name: string; at: number; held: number | null; fell: boolean; caught: number; doubted: boolean; gain: number }[] };
   /** Spécial Disney. */
   tale?: { level: number; film: string; prize: number; idea: string | null } | null;
   /** L'œil de lynx: gone while people answer. */

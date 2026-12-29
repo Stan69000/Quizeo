@@ -22,6 +22,7 @@
  *   race    [marks → run → reveal]*    tap to run, jump the hurdles
  *   steal   [choose → reveal]*         take, guard or steal, all at the same time
  *   crazy   [bet → reveal]*            true or false, and how sure
+ *   sport   [marks → move (→ check) → reveal]* moving for real; the others judge what no sensor felt
  *   tale    [vote → reveal]*           four answers, with something to discover after each
  *   lynx    [look → vote → reveal]*    a picture, then a question once it is gone
  *   spark   [marks → ride… → reveal]*  touch the spark before it burns you
@@ -57,6 +58,7 @@ const { Race } = require('./party/race');
 const { Steal } = require('./party/steal');
 const { Crazy } = require('./party/crazy');
 const { Lynx } = require('./party/lynx');
+const { Sport } = require('./party/sport');
 const { Tale } = require('./party/tale');
 const { Spark } = require('./party/spark');
 const { Monster } = require('./party/monster');
@@ -96,6 +98,7 @@ const GAMES = {
   /** No score at all. */
   monster: { name: 'Le monstre à plusieurs', min: 2, max: 12, rounds: [1, 2, 3], Game: Monster },
   tale: { name: 'Spécial Disney', min: 2, max: 30, rounds: [6, 9, 15], Game: Tale },
+  sport: { name: 'Défis sportifs', min: 2, max: 12, rounds: [4, 6, 8], Game: Sport },
   chief: { name: 'Le chef d’orchestre secret', min: 4, max: 16, rounds: [2, 4, 6], Game: Chief },
 };
 

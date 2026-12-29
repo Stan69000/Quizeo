@@ -34,6 +34,7 @@ One code lasts the whole evening: phones follow from one game to the next, and e
 | La course folle | Tap to run, jump the hurdles | 2 to 16 |
 | Le voleur de trésor | Take, guard or steal, all at the same time | 2 to 12 |
 | Vrai ou fou ? | True or false, and how much do you bet? | 2 to 30 |
+| Défis sportifs | Squats, balance and red light, green light, with the motion sensors of the phone or a tablet to touch | 2 to 12 |
 | Spécial Disney | Questions for everybody and for real fans, with something to discover after each | 2 to 30 |
 | L’œil de lynx | Ten seconds to remember a picture | 2 to 30 |
 | Le grand huit | Touch the spark before it burns you | 2 to 16 |

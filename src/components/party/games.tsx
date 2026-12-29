@@ -124,6 +124,10 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: 'Le monstre à plusieurs', line: 'Une tête, un ventre, des jambes : trois artistes', mood: 'Dessin', min: 2, max: 12, minutes: 5, rounds: [1, 2, 3],
     rules: ['Dessine une tête, puis un ventre, puis des jambes.', 'À chaque fois pour un monstre différent, sans voir le reste.', 'L’écran les assemble et les fait danser. Personne ne perd.'],
   },
+  sport: {
+    name: 'Défis sportifs', line: 'Squats, équilibre, 1, 2, 3, soleil : on bouge !', mood: 'Défis', min: 2, max: 12, minutes: 5, rounds: [4, 6, 8],
+    rules: ['Tout le monde relève le défi en même temps, devant la télé.', 'Le téléphone dans la main sent les mouvements. Une tablette se pose : on la touche à chaque geste.', 'Faites de la place autour de vous, et chacun va à son rythme.'],
+  },
   tale: {
     name: 'Spécial Disney', line: 'Des questions pour tous, et pour les vrais fans', mood: 'Défis', min: 2, max: 30, minutes: 6, rounds: [6, 9, 15],
     rules: ['Une question sur un film s’affiche, avec quatre réponses.', 'Une facile, une moyenne, une pour les vrais fans, et on recommence.', 'Après chaque réponse, une idée à découvrir : un conte, un film, un pays…'],
@@ -137,7 +141,7 @@ export const GAME_IDS = Object.keys(GAMES) as GameId[];
 
 const ROUNDS_LABEL: Partial<Record<GameId, string>> = { draw: 'Tours par joueur', chain: 'Parties', world: 'Décors', band: 'Morceaux', sync: 'Niveaux',
   spy: 'Manches', dial: 'Manches', taboo: 'Tours par équipe', mime: 'Cartes', list: 'Lettres', wolf: 'Nuits', lie: 'Tours par joueur', bomb: 'Manches',
-  race: 'Courses', steal: 'Coffres', lynx: 'Dessins', spark: 'Tours', monster: 'Tours', chief: 'Manches',
+  race: 'Courses', steal: 'Coffres', lynx: 'Dessins', sport: 'Défis', spark: 'Tours', monster: 'Tours', chief: 'Manches',
 };
 export const roundsLabel = (id: GameId) => ROUNDS_LABEL[id] ?? 'Questions';
 
@@ -194,6 +198,7 @@ const ART: Record<string, ReactNode> = {
   race: <><path d="M62 92V44M88 92V44M58 50h34M58 66h34" {...line} strokeWidth={6} /><path d="M8 46q0-14 16-14h14l4-14 6 10q10 2 8 12l-14 6-4 12H18l-8 14" {...shape} /><path d="M34 58l10 12M46 36v1" {...line} /></>,
   steal: <><path d="M10 48h80v40H10z" {...shape} /><path d="M10 48q0-32 40-32t40 32z" {...shape} /><path d="M42 42h16v18H42z" {...shape} fill="#ffd23f" /><path d="M50 50v3M24 24v24M76 24v24" {...line} /></>,
   crazy: <><path d="M28 34q0-24 23-24t23 22q0 14-14 20-8 4-8 14" {...line} strokeWidth={11} /><path d="M28 34q0-24 23-24t23 22q0 14-14 20-8 4-8 14" {...line} stroke="#fff" strokeWidth={3} /><circle cx="52" cy="86" r="7" fill="#2b0a2f" /></>,
+  sport: <><circle cx="60" cy="17" r="11" {...shape} /><path d="M56 32 44 58l20 8-6 26M44 58 34 76H14M56 34 34 36 24 50M56 34l14 14 16-8" {...line} strokeWidth={8} /></>,
   tale: <><path d="M14 88V46h16v12h10V36h20v22h10V46h16v42z" {...shape} /><path d="M14 46l8-18 8 18M40 36l10-26 10 26M70 46l8-18 8 18M43 88V74q7-10 14 0v14" {...line} /></>,
   lynx: <><path d="M4 52Q50 2 96 52 50 98 4 52z" {...shape} /><circle cx="50" cy="51" r="20" {...line} /><path d="M50 36q8 15 0 30-8-15 0-30z" fill="#2b0a2f" /></>,
   spark: <><path d="M50 50C62 10 94 8 94 50S62 90 50 50 6 8 6 50s32 40 44 0z" {...line} strokeWidth={6} /><path d="M56 26 38 54h12l-6 22 20-30H52z" {...shape} fill="#ffd23f" /></>,

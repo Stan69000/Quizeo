@@ -22,6 +22,7 @@ const PARTY_RULES = {
   race: ['Un drôle de coureur t’attend sur le grand écran.', 'Tapote « Courir » le plus vite possible.', 'Devant une barrière, touche « Saute ! », sinon tu trébuches.'],
   steal: ['Un coffre s’ouvre. Tout le monde choisit en secret.', 'Prends ta part, monte la garde, ou vole quelqu’un.', 'Attention : un voleur surpris perd 200 points !'],
   crazy: ['Une affirmation bizarre s’affiche.', 'Choisis ta mise, puis dis si c’est vrai ou faux.', 'Tu gagnes ta mise, ou tu la perds.'],
+  sport: ['Tout le monde bouge en même temps : squats, équilibre, 1, 2, 3, soleil…', 'Dans la main, ton téléphone sent tes mouvements. Posé, touche-le à chaque geste.', 'Fais de la place autour de toi, et arrête-toi quand tu veux.'],
   tale: ['Une question sur un film s’affiche, avec quatre réponses.', 'Une facile, une moyenne, une pour les vrais fans, et on recommence.', 'Après chaque réponse, une idée à découvrir.'],
   lynx: ['Un dessin plein de détails s’affiche dix secondes sur le grand écran.', 'Il disparaît, et une question arrive.', 'Réponds de mémoire : le plus rapide marque plus.'],
   spark: ['Une étincelle saute de téléphone en téléphone.', 'Touche ton écran dès qu’elle arrive chez toi, jamais avant.', 'Elle va de plus en plus vite. Le dernier à bord gagne !'],
@@ -157,6 +158,7 @@ const REVEAL = {
   },
 };
 REVEAL.lynx = REVEAL.photo;
+REVEAL.sport = sportReveal;
 REVEAL.tale = (msg) => { const [title, lines] = REVEAL.photo(msg); return [title, [...lines, 'À découvrir : ' + msg.tale.idea + '.']]; };
 
 function partyReveal(msg) {
@@ -241,7 +243,7 @@ function worldParts(msg) {
   return [...parts, ...(msg.sent ? mine : [el('p', 'party-hint', msg.tip)]), drawingPad(msg.strokes, msg.paused, { text: 'Lui donner vie', onClick: () => wsSend('party_done') }, MODELS[msg.place])];
 }
 
-const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts, sync: syncParts, ...TALK_PARTS, ...PLAY_PARTS };
+const PARTS = { draw: drawParts, chain: chainParts, world: worldParts, band: bandParts, sync: syncParts, ...TALK_PARTS, ...PLAY_PARTS, sport: sportParts };
 
 function renderParty(msg) {
   cancelAnimationFrame(partyState.raf);
@@ -253,19 +255,22 @@ function renderParty(msg) {
   state.score = msg.score;
   const screen = document.getElementById('screen-party');
   screen.dataset.game = msg.game;
+  screen.dataset.light = msg.sport?.light ?? '';
   const answered = msg.game === 'together' ? msg.answer !== null : msg.game === 'number' ? msg.guess !== null : msg.stage === 'write' ? msg.bluff !== null : msg.vote !== null;
 
   const head = el('div', 'game-header');
   head.append(el('div', 'game-round', msg.name + (msg.round ? ' · ' + msg.round + ' / ' + msg.total : '')), el('div', 'game-score-badge', points(msg.score)));
   head.lastChild.hidden = UNSCORED.includes(msg.game);
-  const parts = [head, msg.hidden ? el('p', 'party-hint', 'Tic, tac… personne ne sait quand elle explose') : partyTimer(msg)];
+  const parts = [head, msg.hidden && msg.game !== 'sport' ? el('p', 'party-hint', 'Tic, tac… personne ne sait quand elle explose') : partyTimer(msg)];
+  if (msg.game === 'sport' && msg.hidden) parts.pop();
 
   if (msg.stage === 'intro') {
     const rules = el('ol', 'party-rules');
     rules.append(...PARTY_RULES[msg.game].map(r => el('li', '', r)));
     parts.push(el('h1', 'party-name', msg.name), rules);
     if (msg.duo && PARTY_DUO[msg.game]) parts.push(el('p', 'party-hint', PARTY_DUO[msg.game]));
-    if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => { if (['band', 'sync'].includes(msg.game)) wakeSound(); wsSend('party_ready'); }));
+    if (msg.playing && msg.game === 'sport') parts.push(...sportIntro(msg));
+    else if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => { if (['band', 'sync'].includes(msg.game)) wakeSound(); wsSend('party_ready'); }));
   } else if (PARTS[msg.game] && msg.stage !== 'reveal') {
     if (!msg.playing && msg.game !== 'draw') parts.push(el('h1', 'party-question', msg.name), el('p', 'party-note', 'Le jeu est complet : regarde le grand écran.'));
     else parts.push(...PARTS[msg.game](msg));

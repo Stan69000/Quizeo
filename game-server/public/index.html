@@ -402,6 +402,9 @@
     #screen-party[data-game="steal"] { background: #f2c14e; }
     #screen-party[data-game="crazy"] { background: #ff9fd0; }
     #screen-party[data-game="tale"] { background: #b9d8ff; }
+    #screen-party[data-game="sport"] { background: #ffc46b; }
+    #screen-party[data-light="green"] { background: #7fd67a; }
+    #screen-party[data-light="red"] { background: #ff8d85; }
     #screen-party[data-game="lynx"] { background: #86e0d8; }
     #screen-party[data-game="spark"] { background: #ffb347; }
     #screen-party[data-game="monster"] { background: #c7a6ff; }
@@ -418,6 +421,11 @@
     .talk-btn.is-jump.is-now { background: #a3162a; border-color: #a3162a; color: #fff; }
     .talk-btn.is-spark { flex: 1 0 300px; border: 6px dashed var(--ink); background: transparent; color: var(--ink); font-size: 34px; }
     .talk-btn.is-spark.is-now { border: 0; background: #a3162a; color: #fff; font-size: 56px; }
+    .talk-btn.is-spark.is-go { border: 0; background: #14773d; color: #fff; font-size: 48px; }
+    .talk-btn.is-still { flex: 1 0 260px; font-size: 40px; }
+    .sport-count { margin: auto; font: 700 min(44vw, 220px)/1 var(--display); text-align: center; }
+    .sport-count.is-word { font-size: min(17vw, 90px); }
+    .sport-count.is-red { color: #a3162a; }
     .talk-btn small { display: block; margin-top: 6px; font: 700 16px/1.25 var(--font); }
     .talk-btn.is-name { min-height: 60px; font-size: 20px; overflow-wrap: anywhere; }
     .party-ideas { display: grid; gap: 8px; list-style: none; }
@@ -661,6 +669,7 @@
 <script src="/sync.js"></script>
 <script src="/talk.js"></script>
 <script src="/play.js"></script>
+<script src="/sport.js"></script>
 <script src="/party.js"></script>
 <script src="/player.js"></script>
 </body>

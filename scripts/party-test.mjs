@@ -618,6 +618,54 @@ for (let round = 1; round <= 10; round++) {
   assert.ok(a.score > 950 && b.score === 0 && room.view.scene);
   game.stop();
 }
+{
+  const { createCounter, GRAVITY } = require('../game-server/public/sport.js');
+  const { EFFORTS } = require('../game-server/lib/party/sport.js');
+  const noise = (i) => 0.25 * Math.sin(i * 12.9);
+  const count = (id, force, seconds) => { const feel = createCounter(EFFORTS.find((e) => e.id === id)); let n = 0; for (let i = 0; i < seconds * 60; i++) if (feel(force(i / 60) + noise(i), (i / 60) * 1000)) n += 1; return n; };
+  // Sines of a body going up and down: amplitude in m/s², then movements per second.
+  const body = (strength, pace) => (t) => GRAVITY + strength * Math.sin(2 * Math.PI * pace * t);
+  assert.equal(count('squat', body(4, 0.5), 20), 10);
+  assert.equal(count('jump', (t) => Math.max(0, body(13, 2)(t)), 20), 40);
+  assert.equal(count('knee', body(7, 3), 20), 60);
+  for (const { id } of EFFORTS) assert.equal(count(id, () => GRAVITY, 20), 0, 'a still phone counts nothing');
+}
+{
+  const { game, players: [a, b, c], room, say } = table('sport', ['A', 'B', 'C'], null, 8);
+  say(0, 'party_sensor', { on: true });
+  const seen = new Set();
+  while (!room.ended) {
+    assert.equal(game.stage, 'marks');
+    const { id, kind } = game.sport;
+    assert.equal(kind === 'hold', game.round % 2 === 0, 'one to move, one to breathe');
+    seen.add(id);
+    game.advance();
+    game.endsAt = Date.now() + game.durationMs / 2;
+    if (kind === 'hold') {
+      say(2, 'party_fall');
+      assert.equal(game.stage, 'move');
+      game.endsAt = Date.now();
+      game.advance();
+      assert.equal(game.stage, 'check', 'nobody measured B');
+      assert.deepEqual([a, b, c].map((p) => p.view.doubtful), [['B'], [], ['B']]);
+      say(0, 'party_doubt', { names: ['B'] });
+      say(2, 'party_doubt', { names: ['B'] });
+      assert.equal(game.stage, 'reveal');
+      assert.ok(a.view.gain >= 990 && Math.abs(b.view.gain - 500) <= 10 && Math.abs(c.view.gain - 500) <= 10);
+    } else {
+      say(0, 'party_reps', { n: 10, caught: 0 });
+      say(1, 'party_reps', { n: 9999, caught: 0 });
+      say(1, 'party_reps', { n: 3, caught: 0 });
+      assert.ok(room.host.at(-1).at < 160, 'nobody goes that fast');
+      if (kind === 'light') { const lights = [game.light]; while (game.stage === 'move') { game.endsAt = Date.now(); game.advance(); if (game.stage === 'move') lights.push(game.light); } assert.ok(lights.length >= 6 && lights.every((l, i) => l === (i % 2 ? 'red' : 'green'))); }
+      else { game.endsAt = Date.now(); game.advance(); }
+      assert.equal(game.stage, 'reveal');
+      assert.ok(b.view.gain === 1000 && a.view.gain > 300 && a.view.gain < 1000 && c.view.gain === 0);
+    }
+    game.advance();
+  }
+  assert.equal(seen.size, 7, 'every challenge comes');
+}
 for (const q of tale) {
   assert.equal(new Set([q.truth, ...q.lies].map(sameKey)).size, 4, `same choice twice: ${q.text}`);
   assert.ok([1, 2, 3].includes(q.level) && q.film && q.fact && q.idea && !/[.!?]$/.test(q.idea), q.text);
@@ -761,7 +809,7 @@ for (const [part, models] of Object.entries(MONSTER_PARTS)) for (const m of mode
   // Whatever people touch, and whoever comes and goes, a game goes on to its end.
   const any = (l) => l[Math.floor(Math.random() * l.length)];
   const decks = createDecks(mkdtempSync(join(tmpdir(), 'quizeo-party-')));
-  const types = ['party_ok', 'party_vote', 'party_pick', 'party_phrase', 'party_dial', 'party_go', 'party_found', 'party_skip', 'party_buzz', 'party_idea', 'party_list', 'party_refuse', 'party_trio', 'party_pass', 'party_guess', 'party_bluff', 'party_number', 'party_answer', 'party_word', 'party_ink', 'party_done', 'party_poke', 'party_run', 'party_act', 'party_bet'];
+  const types = ['party_ok', 'party_vote', 'party_pick', 'party_phrase', 'party_dial', 'party_go', 'party_found', 'party_skip', 'party_buzz', 'party_idea', 'party_list', 'party_refuse', 'party_trio', 'party_pass', 'party_guess', 'party_bluff', 'party_number', 'party_answer', 'party_word', 'party_ink', 'party_done', 'party_poke', 'party_run', 'party_act', 'party_bet', 'party_reps', 'party_fall', 'party_doubt', 'party_sensor'];
   for (const [kind, { min, max, rounds }] of Object.entries(GAMES)) {
     for (let n = 0; n < 40; n++) {
       const names = 'ABCDEFGHIJKLMNOP'.slice(0, Math.min(max, min + (n % 6)));
@@ -775,7 +823,7 @@ for (const [part, models] of Object.entries(MONSTER_PARTS)) for (const m of mode
         else if (luck < 0.07 && players.length < 18) { const p = { name: `N${step}`, ws: true, score: 0, got: [] }; players.push(p); room.players.set(p.name, p); game.join(p); game.showPlayer(p); }
         else if (luck < 0.16) game.advance();
         else if (luck < 0.17) { game.pause(!game.paused); game.pause(false); }
-        else say(i, any(types), { choice: any([0, 1, 2, 9, null]), name: any(players).name, text: any(['x', 'Un chat', '12', '', null]), value: any([0, 50, 100, 101]), card: game.cardNo, at: game.at, round: game.round, turn: game.turn, stage: game.stage, jumps: any([0, 1, 5]), act: any(['take', 'guard', 'steal']), said: any([true, false]), stake: any([100, 7]), texts: any([['a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e'], null]), done: true, op: 'start', color: 0, size: 0, points: [1, 1] });
+        else say(i, any(types), { choice: any([0, 1, 2, 9, null]), names: any([['A'], null, []]), n: any([3, 900, -1]), caught: any([0, 2]), on: any([true, false]), name: any(players).name, text: any(['x', 'Un chat', '12', '', null]), value: any([0, 50, 100, 101]), card: game.cardNo, at: game.at, round: game.round, turn: game.turn, stage: game.stage, jumps: any([0, 1, 5]), act: any(['take', 'guard', 'steal']), said: any([true, false]), stake: any([100, 7]), texts: any([['a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e'], null]), done: true, op: 'start', color: 0, size: 0, points: [1, 1] });
         for (const p of players) assert.ok(Number.isFinite(p.score), `${kind}: score`);
         assert.ok(room.ended || game.round <= Math.max(1, game.total), `${kind}: ${game.round} / ${game.total}`);
       }

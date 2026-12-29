@@ -27,6 +27,7 @@
 .pg-monster { --game: #c7a6ff; }
 .pg-chief { --game: #ffa3a3; }
 .pg-tale { --game: #b9d8ff; }
+.pg-sport { --game: #ffc46b; }
 .pg-screen.pg-wolf[data-stage="night"] { --game: #9089e8; }
 .pg-art { flex: none; width: 104px; height: 104px; }
 
@@ -283,7 +284,7 @@ button.pg-tile:hover { transform: translateY(-3px); }
 .pg-loop .is-on small { color: #fff; }
 .pg-loop .is-out { background: #ffdca8; border-style: dashed; }
 .pg-loop .is-out small { color: inherit; }
-.pg-spark-dot { position: absolute; z-index: 1; width: max(130px, 24 * var(--u)); height: max(130px, 24 * var(--u)); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #fff 20%, #ffd23f 55%, rgba(255, 210, 63, 0) 72%); transition: left 0.14s, top 0.14s; }
+.pg-spark-dot { position: absolute; z-index: 1; width: max(40px, 8 * var(--u)); height: max(40px, 8 * var(--u)); transform: translate(-50%, -50%); border-radius: 50%; background: #fff; /* A shadow, unlike a bigger box, never makes the page taller. */ box-shadow: 0 0 max(18px, 3 * var(--u)) max(26px, 5 * var(--u)) #ffd23f; transition: left 0.14s, top 0.14s; }
 .pg-dance svg { flex: none; width: min(38vw, 41vh); height: 70vh; border-radius: max(18px, 2 * var(--u)); background: #fff; fill: none; stroke-linecap: round; stroke-linejoin: round; animation: party-pop 0.5s both; }
 .pg-dance g g { animation: pg-sway 1.1s ease-in-out infinite alternate; }
 .pg-dance .is-part-0 { transform-origin: 500px 600px; }
@@ -324,6 +325,26 @@ button.pg-tile:hover { transform: translateY(-3px); }
 .known-players h2 { margin: 24px 0 6px; font-size: 20px; }
 .known-players ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .known-players button { min-height: 44px; }
+
+/* Défis sportifs */
+.pg-sport-art { flex: none; width: max(110px, 17 * var(--u)); height: max(110px, 17 * var(--u)); }
+.pg-sport-art g { transform-box: view-box; transform-origin: 50% 90%; }
+.pg-sport-art.is-squat .is-top { animation: pg-squat 1.4s ease-in-out infinite alternate; }
+.pg-sport-art.is-jump { animation: pg-jump 0.45s ease-out infinite alternate; }
+.pg-sport-art.is-knee { animation: pg-jump 0.25s ease-out infinite alternate; }
+.pg-sport-art.is-flamingo, .pg-sport-art.is-tiptoe { animation: pg-sway 1.6s ease-in-out infinite alternate; }
+@keyframes pg-squat { to { transform: translateY(16%) scaleY(0.86); } }
+@keyframes pg-jump { to { transform: translateY(-9%); } }
+@keyframes pg-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+.pg-screen.pg-sport[data-light="green"] { --game: #7fd67a; }
+.pg-screen.pg-sport[data-light="red"] { --game: #ff8d85; }
+.pg-efforts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(230px, 26 * var(--u))), 1fr)); gap: max(8px, 1 * var(--u)); width: 100%; max-width: max(320px, 86 * var(--u)); margin: 0; padding: 0; list-style: none; }
+.pg-efforts li { position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; gap: 0.6em; padding: 0.35em 0.9em; border-radius: max(14px, 1.4 * var(--u)); background: #fff; font: 600 max(19px, 2.6 * var(--u))/1.2 var(--font-display); }
+.pg-efforts strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pg-efforts b { white-space: nowrap; font-weight: 700; font-size: 1.25em; }
+.pg-efforts small { font: 700 0.6em var(--font-body); }
+.pg-efforts .is-down { background: rgba(255, 255, 255, 0.5); }
+.pg-efforts .is-best { background: #14773d; color: #fff; }
 
 /* Spécial Disney */
 .pg-tale .pg-options .is-truth { grid-column: auto; }
