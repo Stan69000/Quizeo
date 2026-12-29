@@ -189,7 +189,7 @@ export interface NetworkReveal {
 
 export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band' | 'sync'
   | 'spy' | 'dial' | 'taboo' | 'mime' | 'list' | 'wolf' | 'lie' | 'bomb'
-  | 'race' | 'steal' | 'crazy' | 'lynx' | 'spark' | 'monster' | 'chief';
+  | 'race' | 'steal' | 'crazy' | 'lynx' | 'spark' | 'monster' | 'chief' | 'tale';
 
 export type WorldPlace = 'sea' | 'forest' | 'space' | 'sky' | 'city' | 'ice' | 'castle' | 'dance';
 /** Le grand écran vivant, as chosen by the host. `places`: empty for a surprise, `minutes`: 0 for no limit, `each`: drawings per player. */
@@ -243,6 +243,8 @@ export interface PartyView {
   loot?: { chest: number; moves: { name: string; act: 'take' | 'guard' | 'steal'; target: string | null; caught: boolean; gain: number }[] };
   /** Vrai ou fou ? */
   crazy?: { truth: boolean | null; bets: { name: string; said: boolean; stake: number; gain: number }[] };
+  /** Spécial Disney. */
+  tale?: { level: number; film: string; prize: number; idea: string | null } | null;
   /** L'œil de lynx: gone while people answer. */
   scene?: PartyScene | null;
   /** Le grand huit. */

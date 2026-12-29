@@ -23,6 +23,7 @@ const QUESTIONS = {
   list: withIds(require('./questions/list')),
   bomb: withIds(require('./questions/bomb')),
   crazy: withIds(require('./questions/crazy')),
+  tale: withIds(require('./questions/tale')),
 };
 
 function createDecks(dir) {

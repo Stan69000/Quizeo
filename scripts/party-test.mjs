@@ -328,8 +328,8 @@ assert.ok(sameAnswer('Des fraises', 'fraise') && sameAnswer('spagetti', 'Spaghet
   assert.equal(late.score, game.scores[late.team], 'a latecomer has the points of the team');
   game.stop();
 }
-const { spy, dial, taboo, mime, list, bomb, crazy } = QUESTIONS;
-for (const deck of [spy, dial, taboo, mime, list, bomb, crazy]) assert.equal(new Set(deck.map((q) => q.id)).size, deck.length, 'same card twice');
+const { spy, dial, taboo, mime, list, bomb, crazy, tale } = QUESTIONS;
+for (const deck of [spy, dial, taboo, mime, list, bomb, crazy, tale]) assert.equal(new Set(deck.map((q) => q.id)).size, deck.length, 'same card twice');
 for (const { pair } of spy) assert.ok(pair.length === 2 && pair.every(Boolean) && !sameAnswer(...pair), pair.join());
 for (const q of dial) assert.ok(q.left && q.right && q.left !== q.right, q.text);
 for (const { text, ban } of taboo) {
@@ -618,6 +618,26 @@ for (let round = 1; round <= 10; round++) {
   assert.ok(a.score > 950 && b.score === 0 && room.view.scene);
   game.stop();
 }
+for (const q of tale) {
+  assert.equal(new Set([q.truth, ...q.lies].map(sameKey)).size, 4, `same choice twice: ${q.text}`);
+  assert.ok([1, 2, 3].includes(q.level) && q.film && q.fact && q.idea && !/[.!?]$/.test(q.idea), q.text);
+  assert.match(q.source, /^https:\/\/(fr|en)\.wikipedia\.org\/wiki\/./);
+}
+{
+  const decks = createDecks(mkdtempSync(join(tmpdir(), 'quizeo-party-')));
+  const { game, players: [a, b], room, vote } = table('tale', ['A', 'B'], decks, 15);
+  const met = [];
+  for (let i = 0; i < 15; i++) {
+    met.push(game.question.id);
+    assert.equal(game.question.level, (i % 3) + 1);
+    assert.ok(!JSON.stringify([a.view, room.view]).includes(game.question.idea), 'the answer stays hidden');
+    vote(0, game.question.truth); vote(1, game.question.lies[0]);
+    assert.ok(a.view.tale.idea && a.view.gain > 0 && b.view.gain === 0);
+    game.advance();
+  }
+  assert.equal(new Set(met).size, 15);
+  assert.ok(room.ended && b.score === 0 && a.score >= 5 * 1600 && a.score <= 5 * 1900);
+}
 {
   const { game, players, room, say } = table('spark', ['A', 'B', 'C'], null, 1);
   game.advance();
@@ -763,4 +783,4 @@ for (const [part, models] of Object.entries(MONSTER_PARTS)) for (const m of mode
     }
   }
 }
-console.log(`${[bluff, who, number, photo, together, chain, band, words, spy, dial, taboo, mime, list, bomb, crazy].map((l) => l.length).join(' + ')} questions checked`);
+console.log(`${[bluff, who, number, photo, together, chain, band, words, spy, dial, taboo, mime, list, bomb, crazy, tale].map((l) => l.length).join(' + ')} questions checked`);

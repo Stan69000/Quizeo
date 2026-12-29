@@ -124,6 +124,10 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: 'Le monstre à plusieurs', line: 'Une tête, un ventre, des jambes : trois artistes', mood: 'Dessin', min: 2, max: 12, minutes: 5, rounds: [1, 2, 3],
     rules: ['Dessine une tête, puis un ventre, puis des jambes.', 'À chaque fois pour un monstre différent, sans voir le reste.', 'L’écran les assemble et les fait danser. Personne ne perd.'],
   },
+  tale: {
+    name: 'Spécial Disney', line: 'Des questions pour tous, et pour les vrais fans', mood: 'Défis', min: 2, max: 30, minutes: 6, rounds: [6, 9, 15],
+    rules: ['Une question sur un film s’affiche, avec quatre réponses.', 'Une facile, une moyenne, une pour les vrais fans, et on recommence.', 'Après chaque réponse, une idée à découvrir : un conte, un film, un pays…'],
+  },
   chief: {
     name: 'Le chef d’orchestre secret', line: 'Tous copient quelqu’un, mais qui ?', mood: 'Entre nous', min: 4, max: 16, minutes: 8, rounds: [2, 4, 6],
     rules: ['Un chef secret lance des gestes, et tout le monde le copie.', 'L’enquêteur regarde et cherche qui mène la danse.', 'S’il ne trouve pas, le chef gagne.'],
@@ -142,7 +146,7 @@ const LONG: GameId[] = ['draw', 'chain', 'wolf', 'lie', 'monster'];
 export const defaultRounds = (id: GameId) => GAMES[id].rounds[LONG.includes(id) ? 0 : 1];
 
 /** Games that made-up players can play. Same list in game-server/lib/bots.js. */
-const BOT_GAMES: GameId[] = ['blind', 'bluff', 'who', 'number', 'photo', 'world', 'race', 'steal', 'crazy', 'lynx', 'spark', 'monster'];
+const BOT_GAMES: GameId[] = ['blind', 'bluff', 'who', 'number', 'photo', 'world', 'race', 'steal', 'crazy', 'lynx', 'spark', 'monster', 'tale'];
 export const withBots = (id: GameId) => BOT_GAMES.includes(id);
 export const MAX_BOTS = 8;
 
@@ -190,6 +194,7 @@ const ART: Record<string, ReactNode> = {
   race: <><path d="M62 92V44M88 92V44M58 50h34M58 66h34" {...line} strokeWidth={6} /><path d="M8 46q0-14 16-14h14l4-14 6 10q10 2 8 12l-14 6-4 12H18l-8 14" {...shape} /><path d="M34 58l10 12M46 36v1" {...line} /></>,
   steal: <><path d="M10 48h80v40H10z" {...shape} /><path d="M10 48q0-32 40-32t40 32z" {...shape} /><path d="M42 42h16v18H42z" {...shape} fill="#ffd23f" /><path d="M50 50v3M24 24v24M76 24v24" {...line} /></>,
   crazy: <><path d="M28 34q0-24 23-24t23 22q0 14-14 20-8 4-8 14" {...line} strokeWidth={11} /><path d="M28 34q0-24 23-24t23 22q0 14-14 20-8 4-8 14" {...line} stroke="#fff" strokeWidth={3} /><circle cx="52" cy="86" r="7" fill="#2b0a2f" /></>,
+  tale: <><path d="M14 88V46h16v12h10V36h20v22h10V46h16v42z" {...shape} /><path d="M14 46l8-18 8 18M40 36l10-26 10 26M70 46l8-18 8 18M43 88V74q7-10 14 0v14" {...line} /></>,
   lynx: <><path d="M4 52Q50 2 96 52 50 98 4 52z" {...shape} /><circle cx="50" cy="51" r="20" {...line} /><path d="M50 36q8 15 0 30-8-15 0-30z" fill="#2b0a2f" /></>,
   spark: <><path d="M50 50C62 10 94 8 94 50S62 90 50 50 6 8 6 50s32 40 44 0z" {...line} strokeWidth={6} /><path d="M56 26 38 54h12l-6 22 20-30H52z" {...shape} fill="#ffd23f" /></>,
   monster: <><path d="M26 34 18 10l16 10h32l16-10-8 24v18H26z" {...shape} /><path d="M20 52h60v22H20zM28 74v18h14V74M58 74v18h14V74M20 60 6 48M80 60l14-12" {...shape} /><path d="M40 34v2M60 34v2M40 44h20" {...line} /></>,

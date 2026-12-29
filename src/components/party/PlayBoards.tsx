@@ -1,4 +1,4 @@
-/** Big screen of the games of speed, bluff and disguise: La course folle, Le voleur de trésor, Vrai ou fou ?, L'œil de lynx, Le grand huit, Le monstre à plusieurs, Le chef d'orchestre secret. */
+/** Big screen of the games of speed, bluff and disguise: La course folle, Le voleur de trésor, Vrai ou fou ?, L'œil de lynx, Le grand huit, Le monstre à plusieurs, Le chef d'orchestre secret, Spécial Disney. */
 
 import { CSSProperties, useEffect, useMemo } from 'react';
 import { Runs } from '../../hooks/useNetworkGame';
@@ -127,6 +127,23 @@ function LynxBoard({ stage, scene, question, options }: PartyView) {
   );
 }
 
+const LEVELS = ['Pour tous', 'Pour ceux qui ont vu le film', 'Pour les vrais fans'];
+
+function TaleBoard({ stage, tale, question, options, fact }: PartyView) {
+  if (!tale) return null;
+  const over = stage === 'reveal';
+  const truth = options.find((o) => o.truth);
+  return (
+    <div className="pg-stage">
+      <p className="pg-hint">{over ? tale.film : `${LEVELS[tale.level - 1]} · ${tale.prize} points`}</p>
+      <h1 className={over ? 'is-long' : ''}>{question}</h1>
+      <ul className="pg-options pg-options--four">{options.map((o) => <li key={o.text} className={!over ? '' : o.truth ? 'is-truth' : 'is-lost'}>{o.text}{truth && o.truth && o.voters && o.voters.length > 0 && <small>{o.voters.length > 6 ? `${o.voters.length} joueurs` : list(o.voters)}</small>}</li>)}</ul>
+      {over && <p className="pg-fact" style={delay(1)}>{fact}</p>}
+      {over && <p className="pg-idea" style={delay(3)}><strong>À découvrir :</strong> {tale.idea}</p>}
+    </div>
+  );
+}
+
 /** Along the track in the shape of an eight, half of the riders in each loop, never where it crosses itself. */
 function seat(i: number, count: number): CSSProperties {
   const left = Math.ceil(count / 2);
@@ -226,7 +243,7 @@ function ChiefBoard({ stage, chief }: PartyView) {
   );
 }
 
-const BOARDS: Partial<Record<PartyGameId, (party: PartyView) => React.JSX.Element | null>> = { steal: StealBoard, crazy: CrazyBoard, lynx: LynxBoard, spark: SparkBoard, monster: MonsterBoard, chief: ChiefBoard };
+const BOARDS: Partial<Record<PartyGameId, (party: PartyView) => React.JSX.Element | null>> = { steal: StealBoard, crazy: CrazyBoard, lynx: LynxBoard, spark: SparkBoard, monster: MonsterBoard, chief: ChiefBoard, tale: TaleBoard };
 export const isPlayGame = (id: PartyGameId) => id in BOARDS;
 
 export function PlayBoard({ party }: { party: PartyView }) {

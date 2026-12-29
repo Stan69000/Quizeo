@@ -22,6 +22,7 @@
  *   race    [marks → run → reveal]*    tap to run, jump the hurdles
  *   steal   [choose → reveal]*         take, guard or steal, all at the same time
  *   crazy   [bet → reveal]*            true or false, and how sure
+ *   tale    [vote → reveal]*           four answers, with something to discover after each
  *   lynx    [look → vote → reveal]*    a picture, then a question once it is gone
  *   spark   [marks → ride… → reveal]*  touch the spark before it burns you
  *   monster [draw, draw, draw → reveal]*  a head, a body and legs by three people
@@ -56,6 +57,7 @@ const { Race } = require('./party/race');
 const { Steal } = require('./party/steal');
 const { Crazy } = require('./party/crazy');
 const { Lynx } = require('./party/lynx');
+const { Tale } = require('./party/tale');
 const { Spark } = require('./party/spark');
 const { Monster } = require('./party/monster');
 const { Chief } = require('./party/chief');
@@ -93,6 +95,7 @@ const GAMES = {
   spark: { name: 'Le grand huit', min: 2, max: 16, rounds: [1, 3, 5], Game: Spark },
   /** No score at all. */
   monster: { name: 'Le monstre à plusieurs', min: 2, max: 12, rounds: [1, 2, 3], Game: Monster },
+  tale: { name: 'Spécial Disney', min: 2, max: 30, rounds: [6, 9, 15], Game: Tale },
   chief: { name: 'Le chef d’orchestre secret', min: 4, max: 16, rounds: [2, 4, 6], Game: Chief },
 };
 

@@ -22,6 +22,7 @@ const PARTY_RULES = {
   race: ['Un drôle de coureur t’attend sur le grand écran.', 'Tapote « Courir » le plus vite possible.', 'Devant une barrière, touche « Saute ! », sinon tu trébuches.'],
   steal: ['Un coffre s’ouvre. Tout le monde choisit en secret.', 'Prends ta part, monte la garde, ou vole quelqu’un.', 'Attention : un voleur surpris perd 200 points !'],
   crazy: ['Une affirmation bizarre s’affiche.', 'Choisis ta mise, puis dis si c’est vrai ou faux.', 'Tu gagnes ta mise, ou tu la perds.'],
+  tale: ['Une question sur un film s’affiche, avec quatre réponses.', 'Une facile, une moyenne, une pour les vrais fans, et on recommence.', 'Après chaque réponse, une idée à découvrir.'],
   lynx: ['Un dessin plein de détails s’affiche dix secondes sur le grand écran.', 'Il disparaît, et une question arrive.', 'Réponds de mémoire : le plus rapide marque plus.'],
   spark: ['Une étincelle saute de téléphone en téléphone.', 'Touche ton écran dès qu’elle arrive chez toi, jamais avant.', 'Elle va de plus en plus vite. Le dernier à bord gagne !'],
   monster: ['Dessine une tête, puis un ventre, puis des jambes.', 'À chaque fois pour un monstre différent, sans voir le reste.', 'Le grand écran les assemble et les fait danser.'],
@@ -156,6 +157,7 @@ const REVEAL = {
   },
 };
 REVEAL.lynx = REVEAL.photo;
+REVEAL.tale = (msg) => { const [title, lines] = REVEAL.photo(msg); return [title, [...lines, 'À découvrir : ' + msg.tale.idea + '.']]; };
 
 function partyReveal(msg) {
   const box = el('div', 'party-result');

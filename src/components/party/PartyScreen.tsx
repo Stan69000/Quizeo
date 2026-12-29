@@ -1,6 +1,6 @@
 /** Big screen of the party games: the server asks, times and scores. */
 
-import { CSSProperties, useEffect, useState } from 'react';
+import { CSSProperties, ReactNode, useEffect, useState } from 'react';
 import { NetworkGame } from '../../hooks/useNetworkGame';
 import { PartyGameId, PartyOption, PartyView } from '../../types';
 import { useMenuMusic } from '../../lib/menuMusic';
@@ -22,6 +22,8 @@ interface PartyScreenProps {
   joinUrl: string;
   onEvening: () => void;
   onHome: () => void;
+  /** Stands for the controls and the code, when robots play alone. */
+  demo?: ReactNode;
 }
 
 const SHOWN = 8;
@@ -56,11 +58,11 @@ function nextLabel({ game, stage, last, together }: PartyView): string {
   return game === 'world' ? 'C’est fini' : SKIP[stage] ?? 'Ne plus attendre';
 }
 
-export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenProps) {
+export function PartyScreen({ game, joinUrl, onEvening, onHome, demo }: PartyScreenProps) {
   const { state, send } = game;
   const { party, phase } = state;
   const stage = phase === 'final' ? 'final' : party?.stage;
-  useMenuMusic(stage === 'intro' || stage === 'final' || stage === 'follow');
+  useMenuMusic(!demo && (stage === 'intro' || stage === 'final' || stage === 'follow'));
 
   useEffect(() => {
     if (stage && RINGS.includes(stage)) playCountdownSound(1);
@@ -104,10 +106,10 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
         {state.reactions.map((r) => <span key={r.key} style={{ left: `${8 + ((r.key * 37) % 84)}%` }}>{REACTIONS[r.emoji]}<small>{r.name}</small></span>)}
       </div>
 
-      <header className="pg-bar">
+      {!demo && <header className="pg-bar">
         <strong>{party.name}{party.round > 0 && ` · ${party.round} / ${party.total}`}</strong>
         <span>{joinUrl.replace(/^https?:\/\//, '')} · code {state.pin}</span>
-      </header>
+      </header>}
 
       {party.stage === 'intro' ? (
         <div className="pg-stage pg-intro">
@@ -147,7 +149,7 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
         </div>
       )}
 
-      <footer className="pg-foot">
+      {demo ?? <footer className="pg-foot">
         {party.stage === 'reveal' ? <Scores game={game} /> : <Waiting party={party} drawn={state.creatures.length} />}
         <Timer party={party} />
         <div className="pg-controls">
@@ -157,7 +159,7 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome }: PartyScreenPro
             {nextLabel(party)}
           </button>
         </div>
-      </footer>
+      </footer>}
     </div>
   );
 }
@@ -170,7 +172,7 @@ function Waiting({ party, drawn }: { party: PartyView; drawn: number }) {
   if (QUIET[stage]) return <p className="pg-waiting"><strong>{QUIET[stage]}</strong></p>;
   if (game === 'dial' && stage === 'clue') return <p className="pg-waiting" role="status"><strong>{waiting[0]} écrit son indice</strong></p>;
   if (TURN[stage] && game !== 'dial') return <p className="pg-waiting" role="status"><strong>{waiting[0] ? `${waiting[0]} ${TURN[stage]}` : 'On passe au suivant'}</strong></p>;
-  const said = game === 'chief' && stage === 'secret' ? 'ont vu leur rôle' : SAID[stage] && !(stage === 'vote' && ['bluff', 'photo', 'lynx'].includes(game)) ? SAID[stage] : ['chain', 'monster'].includes(game) ? 'ont fini' : stage === 'draw' ? 'ont trouvé' : 'ont répondu';
+  const said = game === 'chief' && stage === 'secret' ? 'ont vu leur rôle' : SAID[stage] && !(stage === 'vote' && ['bluff', 'photo', 'lynx', 'tale'].includes(game)) ? SAID[stage] : ['chain', 'monster'].includes(game) ? 'ont fini' : stage === 'draw' ? 'ont trouvé' : 'ont répondu';
   return (
     <p className="pg-waiting" role="status">
       <strong>{done.length} sur {done.length + waiting.length} {said}</strong>

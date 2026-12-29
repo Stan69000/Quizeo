@@ -8,12 +8,14 @@ const { WebSocket } = require('ws');
 const { MODELS, MONSTER_PARTS } = require('../public/models.js');
 
 /** Party games they can play, with the blind test. Same list in src/components/party/games.tsx. */
-const BOT_GAMES = ['bluff', 'who', 'number', 'photo', 'world', 'race', 'steal', 'crazy', 'lynx', 'spark', 'monster'];
+const BOT_GAMES = ['bluff', 'who', 'number', 'photo', 'world', 'race', 'steal', 'crazy', 'lynx', 'spark', 'monster', 'tale'];
 const MAX_BOTS = 8;
 const NAMES = ['Robot Zip', 'Robot Pixel', 'Robot Boulon', 'Robot Turbo', 'Robot Biscuit', 'Robot Pouet', 'Robot Radar', 'Robot Chaussette'];
 /** Right about once in two: they must be beatable. */
 const SKILL = 0.5;
 const DRAWINGS = 2;
+/** In the demo nobody waits for them. The spark keeps its own pace. */
+const HURRY = { world: 0.3, monster: 0.06, steal: 0.5, race: 0.6, spark: 1 };
 
 const between = (min, max) => min + Math.random() * (max - min);
 const oneOf = (list) => list[crypto.randomInt(list.length)];
@@ -48,7 +50,7 @@ function move(msg, party) {
   // The answer comes with `party_idea`.
   if (msg.stage === 'write') return msg.bluff === null ? [between(4000, 12_000), [{ type: 'party_idea' }]] : null;
   if (msg.vote !== null) return null;
-  const right = ['photo', 'lynx'].includes(msg.game) ? msg.options.findIndex((o) => o.text === party.question.truth) : -1;
+  const right = ['photo', 'lynx', 'tale'].includes(msg.game) ? msg.options.findIndex((o) => o.text === party.question.truth) : -1;
   const choice = right >= 0 && Math.random() < SKILL ? right : oneOf(indexesOf(msg.options, (o) => !o.own));
   return [between(3000, 10_000), [{ type: 'party_vote', choice }]];
 }
@@ -68,7 +70,8 @@ class Bot {
 
   later(ms, act) {
     clearTimeout(this.timer);
-    this.timer = setTimeout(act, ms);
+    const { demo, party } = this.room;
+    this.timer = setTimeout(act, !demo ? ms : party?.stage === 'intro' ? 50 : ms * (HURRY[party?.kind] ?? 0.4));
   }
 
   send(data) {

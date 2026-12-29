@@ -113,6 +113,12 @@ function lynxParts(msg) {
   return [talkTitle(msg.question), talkHint(msg.vote === null ? 'De mémoire ! Une seule chance' : 'C’est noté, on attend les autres'), partyChoices(msg)];
 }
 
+const TALE_LEVELS = ['Pour tous', 'Pour ceux qui ont vu le film', 'Pour les vrais fans'];
+function taleParts(msg) {
+  const { level, prize } = msg.tale;
+  return [talkTitle(msg.question), talkHint(msg.vote === null ? TALE_LEVELS[level - 1] + ' : ' + prize + ' points. Prends ton temps !' : 'C’est noté, on attend les autres'), partyChoices(msg)];
+}
+
 function sparkParts(msg) {
   const lives = talkHint(msg.lives > 1 ? 'Il te reste ' + msg.lives + ' vies' : 'C’est ta dernière vie');
   if (!msg.lives) return [talkTitle(msg.out ? 'Tu es descendu du train' : 'Le train est déjà parti'), talkNote('Regarde le grand écran : qui tiendra le plus longtemps ?')];
@@ -175,7 +181,7 @@ function chiefParts(msg) {
   return [talkTitle('Change de geste sans te faire voir'), talkHint('Des idées, si tu en manques :'), list, partyButton('small-btn', 'D’autres idées', () => { draft.from += IDEAS; fill(); })];
 }
 
-const PLAY_PARTS = { race: raceParts, steal: stealParts, crazy: crazyParts, lynx: lynxParts, spark: sparkParts, monster: monsterParts, chief: chiefParts };
+const PLAY_PARTS = { race: raceParts, steal: stealParts, crazy: crazyParts, lynx: lynxParts, tale: taleParts, spark: sparkParts, monster: monsterParts, chief: chiefParts };
 
 const PLAY_REVEAL = {
   race: (msg) => [msg.place === 1 ? 'Tu gagnes la course !' : msg.place ? 'Arrivé ' + place(msg.place) : 'Pas arrivé cette fois', msg.animal ? ['Ton coureur : ' + msg.animal.toLowerCase()] : []],
