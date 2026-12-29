@@ -15,7 +15,7 @@ const NAMES = ['Robot Zip', 'Robot Pixel', 'Robot Boulon', 'Robot Turbo', 'Robot
 const SKILL = 0.5;
 const DRAWINGS = 2;
 /** In the demo nobody waits for them. The spark keeps its own pace. */
-const HURRY = { world: 0.3, monster: 0.06, steal: 0.5, race: 0.6, spark: 1 };
+const HURRY = { world: 0.3, monster: 0.06, steal: 0.5, race: 0.6, spark: 1, sport: 1 };
 
 const between = (min, max) => min + Math.random() * (max - min);
 const oneOf = (list) => list[crypto.randomInt(list.length)];
@@ -77,6 +77,7 @@ class Bot {
   send(data) {
     const msg = JSON.parse(data);
     if (msg.type === 'party' && msg.game === 'race' && msg.stage === 'run') this.run(msg);
+    else if (msg.type === 'party' && msg.game === 'sport' && msg.stage === 'move') this.train(msg);
     else if (msg.type === 'party') {
       const next = move(msg, this.room.party);
       if (next) this.later(next[0], () => next[1].forEach((m) => this.play(m)));
@@ -98,6 +99,21 @@ class Bot {
       if (at < steps) this.run({ playing, paused, place, at, jumps, hurdles, steps });
     };
     this.later(at >= wall ? between(350, 1100) : between(220, 360), stride);
+  }
+
+  /** Défis sportifs, in the demo only: a robot has no legs to play with real people. */
+  train({ n, caught, sport, paused }) {
+    clearTimeout(this.timer);
+    if (paused) return;
+    if (sport.light === 'red') {
+      if (Math.random() < 0.3) this.later(between(1100, 2000), () => this.play({ type: 'party_reps', n, caught: caught + 1 }));
+      return;
+    }
+    const step = () => {
+      this.play({ type: 'party_reps', n: n += 1, caught });
+      this.later(between(230, 480), step);
+    };
+    this.later(between(100, 500), step);
   }
 
   /** Blind test. */

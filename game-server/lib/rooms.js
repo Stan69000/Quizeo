@@ -431,7 +431,7 @@ class Room {
     const count = this.connected().length;
     if (count < min || count > max || !choices.includes(rounds)) return;
     const bots = this.connected().filter((p) => p.bot).length;
-    if (bots && ((bots === count && !this.demo) || !BOT_GAMES.includes(kind))) return;
+    if (bots && ((bots === count && !this.demo) || !(BOT_GAMES.includes(kind) || (this.demo && kind === 'sport')))) return;
     this.dropAbsent();
     this.options = noOptions();
     for (const p of this.players.values()) p.team = null;

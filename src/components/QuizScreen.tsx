@@ -7,7 +7,7 @@
  */
 
 import { loadNames, rememberNames } from '../lib/names';
-import { playBuzzSound } from '../lib/sound';
+import { playBuzzSound, playCountdownStep } from '../lib/sound';
 import { useEffect, useMemo, useRef, useState, useCallback, CSSProperties } from 'react';
 import { FilmMatch, QuizTrack, QuizSettings, QuizMode, QuizTarget, QuizDifficulty, PlaylistSearchResult, AudioFileInfo } from '../types';
 import { Alert } from './Alert';
@@ -605,6 +605,7 @@ export function QuizScreen({ onExit, audioFiles = [], onJukeboxPlay, quickSearch
       setPhase('playing');
       return;
     }
+    playCountdownStep(countdownLeft);
     const t = window.setTimeout(() => setCountdownLeft((n) => n - 1), 1000);
     return () => window.clearTimeout(t);
   }, [phase, countdownLeft]);

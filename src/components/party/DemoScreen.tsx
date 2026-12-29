@@ -2,9 +2,10 @@
 
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useNetworkGame } from '../../hooks/useNetworkGame';
-import { PartyGameId } from '../../types';
+import { PartyGameId, WorldPlace } from '../../types';
 import { useMenuMusicStatus } from '../../lib/menuMusic';
 import { startDemoTune } from '../../lib/sound';
+import { MusicButton } from '../MusicButton';
 import { QrCode } from '../QrCode';
 import { GAMES, GAME_IDS, GameArt } from './games';
 import { PartyScreen } from './PartyScreen';
@@ -26,13 +27,17 @@ const JOIN_MS = 10_000;
 /** A game that does not start must not stop the show. */
 const STUCK_MS = 15_000;
 
-/** `ms`: how long it stays on screen. `from`: the first stage worth showing. */
-const CLIPS: { id: PartyGameId; rounds: number; ms: number; from?: string }[] = [
+/** `ms`: how long it stays on screen. `from`: the first stage worth showing. `cut`: stage to leave before its time, and when. */
+const CLIPS: { id: PartyGameId; rounds: number; ms: number; from?: string; cut?: [string, number]; place?: WorldPlace }[] = [
   { id: 'race', rounds: 1, ms: 12_500 },
+  { id: 'tale', rounds: 6, ms: 12_000 },
+  { id: 'world', rounds: 1, ms: 11_000, place: 'dance' },
   { id: 'steal', rounds: 5, ms: 9000 },
-  { id: 'world', rounds: 1, ms: 11_000 },
-  { id: 'spark', rounds: 1, ms: 9500 },
+  { id: 'sport', rounds: 4, ms: 11_000 },
   { id: 'monster', rounds: 1, ms: 8000, from: 'reveal' },
+  { id: 'spark', rounds: 1, ms: 9500 },
+  { id: 'lynx', rounds: 4, ms: 13_000, cut: ['look', 4500] },
+  { id: 'world', rounds: 1, ms: 10_000, place: 'space' },
 ];
 const LAST = CLIPS.length + 2;
 const ALSO = GAME_IDS.filter((id) => !CLIPS.some((c) => c.id === id));
@@ -69,7 +74,7 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
     if (phase === 'party' && party && party.game !== clip?.id) send({ type: 'end_game' });
     if (phase !== 'lobby') return;
     if (seated < BOTS) send({ type: 'add_bot' });
-    else if (clip && !open) send({ type: 'start_party', game: clip.id, rounds: clip.rounds, settings: clip.id === 'world' ? { ...DEFAULT_WORLD, places: ['dance'] } : undefined });
+    else if (clip && !open) send({ type: 'start_party', game: clip.id, rounds: clip.rounds, settings: clip.place ? { ...DEFAULT_WORLD, places: [clip.place] } : undefined });
   }, [phase, party?.game, clip, open, seated, send]);
 
   useEffect(() => {
@@ -85,6 +90,13 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
     setOpen(true);
     if (onAir?.stage === 'marks') send({ type: 'party_next' });
   }, [read, worth, open, onAir?.stage, send]);
+
+  const cut = open && clip?.cut?.[0] === onAir?.stage ? clip?.cut?.[1] : undefined;
+  useEffect(() => {
+    if (!cut) return undefined;
+    const timer = window.setTimeout(() => send({ type: 'party_next' }), cut);
+    return () => window.clearTimeout(timer);
+  }, [cut, send]);
 
   const address = joinUrl.replace(/^https?:\/\//, '');
   const badge = (
@@ -103,7 +115,7 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
     shown = <PartyScreen game={{ state, send }} joinUrl={joinUrl} onEvening={onExit} onHome={onExit} demo={<footer className="pg-demo-foot"><p><strong>{GAMES[clip.id].name}</strong><span>{GAMES[clip.id].line}</span></p>{badge}</footer>} />;
   } else if (clip) {
     shown = (
-      <div className={`pg-demo-card pg-${clip.id}`} key={clip.id}>
+      <div className={`pg-demo-card pg-${clip.id}`} key={scene}>
         <GameArt id={clip.id} />
         <h1>{GAMES[clip.id].name}</h1>
         <p>{GAMES[clip.id].line}</p>
@@ -130,9 +142,13 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
   }
 
   return (
-    <div className="pg-demo" data-scene={clip?.id ?? ['title', 'also', 'join'][scene === 0 ? 0 : scene - LAST + 2]} data-open={open}>
+    <div className="pg-demo" data-scene={clip ? (clip.place === 'space' ? 'world-space' : clip.id) : ['title', 'also', 'join'][scene === 0 ? 0 : scene - LAST + 2]} data-open={open}>
       {shown}
-      <button className="pg-demo-exit" onClick={onExit}>Arrêter la démo</button>
+      <div className="pg-demo-tools">
+        {/* Any other click ends the demo. */}
+        <span onClick={(e) => e.stopPropagation()}><MusicButton className="pg-demo-exit" /></span>
+        <button className="pg-demo-exit" onClick={onExit}>Arrêter la démo</button>
+      </div>
     </div>
   );
 }

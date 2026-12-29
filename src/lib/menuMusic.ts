@@ -1,15 +1,18 @@
 /**
- * Music of the menus: excerpts of a popular playlist, one after the other.
+ * Music of the menus: excerpts of family playlists, one after the other.
  * It plays while at least one screen asks for it, and never over a round.
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { PlaylistSearchResult, QuizTrack } from '../types';
+import { QuizTrack } from '../types';
 import { call } from './platform';
 import { shuffle } from './quiz';
 
 const KEY = 'quizeo-menu-music';
-const PLAYLIST = 'top france hits';
+/** Chosen one by one, never found by a search: no rap nor explicit lyrics here. Hits of 1984, then Disney in French. */
+const PLAYLISTS = [5711128662, 16175790403];
+/** As many from each. */
+const EACH = 40;
 const VOLUME = 0.35;
 const FADE_MS = 500;
 const STEP_MS = 25;
@@ -35,10 +38,8 @@ function setStatus(next: MenuMusicStatus) {
 const wanted = () => enabled && requests > 0;
 
 async function findPreviews(): Promise<string[]> {
-  const found = await call<PlaylistSearchResult[]>('search_deezer_playlists', { query: PLAYLIST });
-  if (!found[0]) return [];
-  const tracks = await call<QuizTrack[]>('fetch_deezer_playlist_for_quiz', { url: `https://www.deezer.com/playlist/${found[0].id}` });
-  return tracks.map((t) => t.preview_url);
+  const lists = await Promise.allSettled(PLAYLISTS.map((id) => call<QuizTrack[]>('fetch_deezer_playlist_for_quiz', { url: `https://www.deezer.com/playlist/${id}` })));
+  return lists.flatMap((l) => (l.status === 'fulfilled' ? shuffle(l.value).slice(0, EACH).map((t) => t.preview_url) : []));
 }
 
 function fadeTo(target: number, then?: () => void) {

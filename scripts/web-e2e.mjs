@@ -626,6 +626,20 @@ scenario('names: first names are offered again', async () => {
   return host;
 });
 
+scenario('home: no rap in the menus', async () => {
+  const page = await newPage({ music: true });
+  const asked = [];
+  page.on('response', async (r) => { if (r.url().includes('/api/playlist')) asked.push(await r.json().catch(() => [])); });
+  await page.context().request.post(`${BASE}/api/login`, { data: { code: CODE } });
+  await page.goto(`${BASE}/hote`);
+  await page.locator('.pg-pin').waitFor();
+  while (asked.length < 2) await sleep(200);
+  const artists = asked.flat().map((t) => t.artist);
+  assert.ok(artists.length > 60 && artists.every(Boolean));
+  assert.ok(!artists.some((a) => /booba|jul$|ninho|damso|gazo|sch$|naps|pnl|koba|gims|eminem/i.test(a)), artists.join(', '));
+  return page;
+});
+
 scenario('home: music in the menus, silence during a round', async () => {
   const page = await hostPage({ music: true });
   await page.evaluate(() => {
@@ -645,6 +659,69 @@ scenario('home: music in the menus, silence during a round', async () => {
   await launch(page);
   await silent();
   await heard(page);
+  return page;
+});
+
+/** Everything that goes to the loudspeakers also goes to a meter, without the bass that a laptop does not play. The song itself is not part of it. */
+async function meter(page) {
+  await page.evaluate(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function tapped(to, ...rest) {
+      if (to instanceof AudioDestinationNode && !window.meter) {
+        const high = new BiquadFilterNode(this.context, { type: 'highpass', frequency: 250 });
+        window.meter = { high, long: new AnalyserNode(this.context, { fftSize: 32768 }), short: new AnalyserNode(this.context, { fftSize: 1024 }), beeps: [] };
+        connect.call(high, window.meter.long);
+        connect.call(high, window.meter.short);
+        const d = new Float32Array(1024);
+        let on = false;
+        setInterval(() => {
+          window.meter.short.getFloatTimeDomainData(d);
+          const peak = Math.max(...d);
+          if (peak > 0.12 && !on) window.meter.beeps.push({ at: Math.round(performance.now()), text: document.querySelector('.net-count, .quiz-countdown-big')?.textContent ?? null });
+          on = peak > (on ? 0.09 : 0.12);
+          if (document.querySelector('.net-count, .quiz-countdown-big')) window.meter.quietest = Math.min(window.meter.quietest ?? 1, window.meter.beeps.length ? peak : 1);
+        }, 15);
+      }
+      if (to instanceof AudioDestinationNode) connect.call(this, window.meter.high);
+      return connect.call(this, to, ...rest);
+    };
+  });
+  return () => page.evaluate(() => { const d = new Float32Array(32768); window.meter?.long.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((sum, x) => sum + x * x, 0) / d.length); });
+}
+
+/** One beep for each number shown, at each round. */
+async function threeBeeps(host, label) {
+  const seen = await host.evaluate(() => window.meter?.beeps.splice(0) ?? []);
+  assert.ok(await host.evaluate(() => window.meter.quietest) > 0.001, 'never silent between two beeps');
+  assert.deepEqual(seen.filter((b) => b.text).map((b) => b.text), ['3', '2', '1'], `${label}: ${JSON.stringify(seen)}`);
+}
+
+scenario('sound: a beep for each number, with phones', async () => {
+  const { host, pin } = await openRoom('Musiques de films', 5);
+  const ana = await phone(pin, 'Ana');
+  await on(ana, 'lobby');
+  await meter(host);
+  await host.locator('.net-start-btn').click();
+  for (let round = 1; round <= 3; round++) {
+    await host.getByText(`Manche ${round} / 5`).waitFor();
+    await host.getByText('Révéler la réponse').waitFor();
+    await threeBeeps(host, `round ${round}`);
+    await host.getByText('Révéler la réponse').click();
+    await sleep(1500);
+    await host.evaluate(() => window.meter.beeps.splice(0));
+    await host.locator('.net-action-next').first().click();
+  }
+  return host;
+});
+
+scenario('sound: a beep for each number, without phones', async () => {
+  const page = await hostPage();
+  await loadPlaylist(page);
+  await option(page, 'QCM');
+  await meter(page);
+  await launch(page);
+  await heard(page);
+  await threeBeeps(page, 'first round');
   return page;
 });
 
@@ -1985,9 +2062,12 @@ scenario('evening: Photo mystère', async () => {
 async function everyBoard(host, label) {
   await sleep(700);
   await everySize(host, label);
-  for (const [name, width, height] of SIZES.slice(0, 3)) {
+  for (const [name, width, height] of [...SIZES.slice(0, 3), ['laptop', 1440, 760], ['low', 1280, 620]]) {
     await host.setViewportSize({ width, height });
-    const [inside, room] = await host.locator('.pg-stage').evaluate((e) => [e.scrollHeight, e.clientHeight]);
+    const stage = () => host.locator('.pg-stage').evaluate((e) => [e.scrollHeight, e.clientHeight]);
+    // The page needs a moment to adjust, more so when five evenings run at once.
+    let [inside, room] = await stage();
+    for (let i = 0; i < 20 && inside > room + 1; i++) { await sleep(100); [inside, room] = await stage(); }
     assert.ok(inside <= room + 1, `${label} ${name}: ${inside} in ${room}`);
   }
   await host.setViewportSize({ width: 1440, height: 900 });
@@ -2290,6 +2370,44 @@ scenario('evening: Défis sportifs, red light, green light', async () => {
   return host;
 });
 
+scenario('evening: Spécial Disney, every question fits', async () => {
+  const { host, phones } = await party(['Ana', 'Bob', 'Maximilien', 'Vicky', 'Zoé', 'Joséphine']);
+  await openGame(host, phones, 'tale', 6);
+  await nextStage(host, 'vote');
+  for (const p of phones) await p.locator('.option-btn:enabled').first().tap();
+  await nextStage(host, 'reveal');
+  await host.getByRole('button', { name: 'Pause' }).click();
+  await sleep(2000);
+  const { tale } = (await import('../game-server/lib/questions.js')).default.QUESTIONS;
+  for (const [name, width, height] of [['desktop', 1440, 900], ['tv', 1920, 1080], ['laptop', 1440, 760], ['low', 1280, 620]]) {
+    await host.setViewportSize({ width, height });
+    const { cut, least } = await host.evaluate(async (cards) => {
+      const stage = document.querySelector('.pg-stage');
+      const options = [...stage.querySelectorAll('.pg-options li')];
+      const good = options.find((li) => li.classList.contains('is-truth'));
+      // The good answer gets the longest line of names there can be.
+      if (!good.querySelector('small')) good.append(Object.assign(document.createElement('small'), { textContent: 'Ana, Bob, Maximilien, Vicky, Zoé, Joséphine' }));
+      const write = (e, text) => { e.firstChild.data = text; };
+      const seen = { cut: [], least: 99 };
+      for (const c of cards) {
+        write(stage.querySelector('h1'), c.text);
+        write(good, c.truth);
+        options.filter((li) => li !== good).forEach((li, i) => write(li, c.lies[i]));
+        write(stage.querySelector('.pg-fact'), c.fact);
+        stage.querySelector('.pg-idea').lastChild.data = c.idea;
+        await new Promise(requestAnimationFrame);
+        if (stage.scrollHeight > stage.clientHeight + 1) seen.cut.push(c.text);
+        seen.least = Math.min(seen.least, parseFloat(getComputedStyle(stage.querySelector('.pg-idea')).fontSize));
+      }
+      return seen;
+    }, tale);
+    assert.deepEqual(cut, [], name);
+    console.log(`      ${name}: smallest text ${least.toFixed(0)} px`);
+    await shot(host, `tale-long-${name}`);
+  }
+  return host;
+});
+
 scenario('robots: Spécial Disney', async () => {
   const { host, ana } = await withRobots();
   await openWithRobots(host, ana, 'tale', 6);
@@ -2322,7 +2440,8 @@ scenario('evening: Le grand huit', async () => {
   await everyBoard(host, 'spark-missed');
   await host.getByText('Ana reste à bord').waitFor({ timeout: 90_000 });
   await everyBoard(host, 'spark-reveal');
-  assert.ok(await ana.evaluate(() => window.touches) > 1);
+  // The spark goes at random, but whoever always touches in time never loses a life.
+  await host.locator('.pg-loop li', { hasText: 'Ana' }).getByText('♥♥').waitFor();
   await ana.getByText('Tu as tenu').waitFor();
   await shot(rest[0], 'phone-spark-reveal');
   return finish(host, phones);
@@ -2789,7 +2908,7 @@ scenario('demo: the whole show, then it starts again', async () => {
   await sleep(1500);
   await everySize(host, 'demo-title');
   // How far into each game the picture is taken.
-  for (const [id, wait] of [['race', 5500], ['steal', 5000], ['world', 5000], ['spark', 4000], ['monster', 3000]]) {
+  for (const [id, wait] of [['race', 5500], ['tale', 7000], ['world', 5000], ['steal', 5000], ['sport', 1500], ['monster', 3000], ['spark', 4000], ['lynx', 2000], ['world-space', 5000]]) {
     await inDemo(host, id);
     await sleep(1300);
     await shot(host, `demo-card-${id}`);
@@ -2797,7 +2916,10 @@ scenario('demo: the whole show, then it starts again', async () => {
     assert.equal(await host.locator('.pg-controls').count(), 0);
     if (id === 'race') await sleep(500).then(() => shot(host, 'demo-race-start'));
     await sleep(wait);
+    if (id === 'tale') await host.locator('.pg-idea').waitFor();
     await everySize(host, `demo-${id}`);
+    if (id === 'sport') { await host.locator('[data-light="red"]').waitFor(); await sleep(1500); await shot(host, 'demo-sport-red'); }
+    if (id === 'lynx') { await host.locator('.pg-lynx-stage em').waitFor(); await sleep(700); await shot(host, 'demo-lynx-reveal'); }
   }
   await inDemo(host, 'also');
   await sleep(4500);
@@ -2809,6 +2931,26 @@ scenario('demo: the whole show, then it starts again', async () => {
   assert.equal((await host.locator('.pg-demo .pg-pin').innerText()).trim(), pin, 'the code of the real room');
   await inDemo(host, 'title');
   await inDemo(host, 'race', true);
+  return host;
+});
+
+scenario('demo: its music is heard, and can be turned off', async () => {
+  const host = await hostPage({ music: true });
+  await host.locator('.pg-pin').waitFor();
+  const level = await meter(host);
+  await host.getByRole('button', { name: 'Démo', exact: true }).click();
+  await inDemo(host, 'title');
+  await sleep(2500);
+  const loud = await level();
+  console.log(`      demo music: ${loud.toFixed(3)}`);
+  assert.ok(loud > 0.05 && loud < 0.3, `level ${loud}`);
+  await host.locator('.pg-demo .music-btn').click();
+  await sleep(1800);
+  assert.ok(await level() < 0.005, 'silent once turned off');
+  await host.locator('.pg-demo').waitFor();
+  await host.locator('.pg-demo .music-btn').click();
+  await sleep(1800);
+  assert.ok(await level() > 0.05, 'back again');
   return host;
 });
 

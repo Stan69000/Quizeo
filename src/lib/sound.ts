@@ -45,6 +45,15 @@ export function playBuzzSound(playerIndex: number) {
   playNotes(times.map((at) => ({ freq, at, dur })));
 }
 
+/**
+ * Three, two, one before a song. A soft note fills the second between two beeps: televisions and wireless loudspeakers
+ * go to sleep as soon as it is silent, and would swallow the next beep while waking up.
+ */
+export const playCountdownStep = (n: number) => {
+  const freq = [880, 698, 587][n - 1] ?? 587;
+  playNotes([{ freq, dur: 0.45, type: 'triangle' }, { freq: freq / 2, dur: 1.15, type: 'triangle', volume: 0.07 }]);
+};
+
 /** One beep per second, the last one higher. */
 export const playCountdownSound = (n: number) => playNotes([{ freq: n === 1 ? 880 : 587, dur: 0.22, type: 'triangle' }]);
 
@@ -76,8 +85,10 @@ export function startDemoTune(): () => void {
   let ctx: AudioContext;
   try { ctx = getAudioCtx(); } catch { return () => {}; }
   const out = ctx.createGain();
-  out.gain.value = 0.4;
-  out.connect(ctx.destination);
+  out.gain.value = 1.6;
+  // Loud enough for a living room, without ever crackling.
+  const limit = ctx.createDynamicsCompressor();
+  out.connect(limit).connect(ctx.destination);
   const EIGHTH = 60 / 124 / 2;
   /** Bass, then the three notes of the chord: la mineur, fa, do, sol. */
   const CHORDS = [[110, 440, 523, 659], [87, 440, 523, 698], [131, 392, 523, 659], [98, 392, 494, 587]];
@@ -105,12 +116,14 @@ export function startDemoTune(): () => void {
       if (step % 2 === 0) note(150, at, 0.16, 'sine', 0.5, 45);
       else note(chord[0] * 2, at, 0.18, 'triangle', 0.3);
       note(chord[0], at, 0.2, 'triangle', 0.35);
-      if (MELODY[step % 8]) note(chord[MELODY[step % 8]] * (step % 64 >= 32 ? 2 : 1), at, 0.22, 'square', 0.07);
+      if (MELODY[step % 8]) note(chord[MELODY[step % 8]] * (step % 64 >= 32 ? 2 : 1), at, 0.22, 'square', 0.16);
+      // The chord, high enough for the small loudspeakers of a laptop.
+      if (step % 4 === 2) chord.slice(1).forEach((freq) => note(freq, at, 0.26, 'triangle', 0.16));
     }
   }, 100);
   return () => {
     window.clearInterval(timer);
     out.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
-    window.setTimeout(() => out.disconnect(), 800);
+    window.setTimeout(() => { out.disconnect(); limit.disconnect(); }, 800);
   };
 }
