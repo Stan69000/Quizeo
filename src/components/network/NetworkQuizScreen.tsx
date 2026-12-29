@@ -8,7 +8,7 @@ import { NetworkGame } from '../../hooks/useNetworkGame';
 import { useMenuMusic } from '../../lib/menuMusic';
 import { MIN_FILMS, QUESTION_LABEL, answerFor, buildQcmOptions, countFilms, finalStretch, pickStartOffset, pickTarget, shuffle } from '../../lib/quiz';
 import { reportedTrack, usePublicUrl } from '../../lib/platform';
-import { playBuzzSound, playCountdownSound, playPodiumSound, playRevealSound, playWarningSound } from '../../lib/sound';
+import { playBuzzSound, playCountdownStep, playPodiumSound, playRevealSound, playWarningSound } from '../../lib/sound';
 import { REACTIONS } from '../../lib/teams';
 import { Concert } from '../PartyScene';
 import { NetworkLobby } from './NetworkLobby';
@@ -164,7 +164,7 @@ export function NetworkQuizScreen({ game, tracks, order, theme, settings, durati
     // One sound per change of screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase]);
-  useEffect(() => { if (state.phase === 'countdown') playCountdownSound(countdown); }, [state.phase, countdown]);
+  useEffect(() => { if (state.phase === 'countdown') playCountdownStep(countdown); }, [state.phase, countdown]);
 
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [state.phase, state.round]);

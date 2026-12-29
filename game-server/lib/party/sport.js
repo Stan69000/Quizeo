@@ -41,7 +41,7 @@ class Sport extends PartyGame {
   begin() {
     const still = this.round % 2 === 0;
     const pile = still ? 'stills' : 'efforts';
-    if (!this[pile]?.length) this[pile] = shuffle(still ? STILLS : EFFORTS);
+    if (!this[pile]?.length) this[pile] = this.room.demo ? [...EFFORTS] : shuffle(still ? STILLS : EFFORTS);
     this.sport = this[pile].pop();
     this.question = { text: this.sport.name };
     this.light = null;
@@ -72,7 +72,9 @@ class Sport extends PartyGame {
   /** Each light is a stage of its own, so that a pause also stops it. */
   nextLight() {
     this.light = this.light === 'green' ? 'red' : 'green';
-    this.enter('move', this.light === 'green' ? between(2500, 6000) : between(2500, 4000));
+    // The demo has no time for suspense.
+    if (this.room.demo) this.enter('move', this.light === 'green' ? 4000 : 3500);
+    else this.enter('move', this.light === 'green' ? between(2500, 6000) : between(2500, 4000));
   }
 
   /** Those nobody could measure. */

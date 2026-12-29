@@ -123,7 +123,7 @@ button.pg-tile:hover { transform: translateY(-3px); }
 }
 .pg-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; }
 .pg-bar strong { font: 600 max(19px, 2.1 * var(--u)) var(--font-display); }
-.pg-stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: max(14px, 1.8 * var(--u)); text-align: center; }
+.pg-stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: max(14px, 1.8 * var(--u)); font-size: max(17px, 1.8 * var(--u)); text-align: center; }
 .pg-stage h1 { margin: 0; max-width: 24em; font: 700 max(27px, 4.4 * var(--u))/1.12 var(--font-display); text-wrap: balance; }
 .pg-stage h1.is-long { font-size: max(24px, 3.5 * var(--u)); }
 .pg-hint { margin: 0; padding: 0.35em 1em; border-radius: 999px; background: #2b0a2f; color: #fff; font: 600 max(19px, 2.4 * var(--u)) var(--font-display); }
@@ -329,13 +329,13 @@ button.pg-tile:hover { transform: translateY(-3px); }
 /* Défis sportifs */
 .pg-sport-art { flex: none; width: max(110px, 17 * var(--u)); height: max(110px, 17 * var(--u)); }
 .pg-sport-art g { transform-box: view-box; transform-origin: 50% 90%; }
-.pg-sport-art.is-squat .is-top { animation: pg-squat 1.4s ease-in-out infinite alternate; }
-.pg-sport-art.is-jump { animation: pg-jump 0.45s ease-out infinite alternate; }
-.pg-sport-art.is-knee { animation: pg-jump 0.25s ease-out infinite alternate; }
-.pg-sport-art.is-flamingo, .pg-sport-art.is-tiptoe { animation: pg-sway 1.6s ease-in-out infinite alternate; }
-@keyframes pg-squat { to { transform: translateY(16%) scaleY(0.86); } }
-@keyframes pg-jump { to { transform: translateY(-9%); } }
-@keyframes pg-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+.pg-sport-art.is-squat .is-top { animation: pg-sport-squat 1.4s ease-in-out infinite alternate; }
+.pg-sport-art.is-jump { animation: pg-sport-jump 0.45s ease-out infinite alternate; }
+.pg-sport-art.is-knee { animation: pg-sport-jump 0.25s ease-out infinite alternate; }
+.pg-sport-art.is-flamingo, .pg-sport-art.is-tiptoe { animation: pg-sport-sway 1.6s ease-in-out infinite alternate; }
+@keyframes pg-sport-squat { to { transform: translateY(16%) scaleY(0.86); } }
+@keyframes pg-sport-jump { to { transform: translateY(-9%); } }
+@keyframes pg-sport-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 .pg-screen.pg-sport[data-light="green"] { --game: #7fd67a; }
 .pg-screen.pg-sport[data-light="red"] { --game: #ff8d85; }
 .pg-efforts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(230px, 26 * var(--u))), 1fr)); gap: max(8px, 1 * var(--u)); width: 100%; max-width: max(320px, 86 * var(--u)); margin: 0; padding: 0; list-style: none; }
@@ -378,7 +378,9 @@ button.pg-tile:hover { transform: translateY(-3px); }
 .pg-demo-room { display: flex; flex: none; align-items: center; gap: max(10px, 1.2 * var(--u)); text-align: right; font-size: max(15px, 1.5 * var(--u)); }
 .pg-demo-room strong { font: 600 1.2em var(--font-display); }
 .pg-demo-room .qr-code { width: max(76px, 10.5 * var(--u)); height: auto; border-radius: max(8px, 0.8 * var(--u)); }
-.pg-demo-exit { position: absolute; top: max(12px, 1.6 * var(--u)); right: max(14px, 2.4 * var(--u)); min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #2b0a2f; color: #fff; font: 800 max(16px, 1.3 * var(--u)) var(--font-body); cursor: pointer; }
+.pg-demo-tools { position: absolute; top: max(12px, 1.6 * var(--u)); right: max(14px, 2.4 * var(--u)); display: flex; gap: 10px; }
+.pg-demo-tools .music-btn-label { display: none; }
+.pg-demo-exit { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #2b0a2f; color: #fff; font: 800 max(16px, 1.3 * var(--u)) var(--font-body); cursor: pointer; }
 .pg-demo-exit:focus-visible { outline: 4px solid #ffd23f; outline-offset: 2px; }
 @keyframes pg-demo-in { from { transform: translateX(100%); } }
 @media (max-width: 760px) {

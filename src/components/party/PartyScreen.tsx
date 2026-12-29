@@ -5,6 +5,7 @@ import { NetworkGame } from '../../hooks/useNetworkGame';
 import { PartyGameId, PartyOption, PartyView } from '../../types';
 import { useMenuMusic } from '../../lib/menuMusic';
 import { playCountdownSound, playPodiumSound, playRevealSound } from '../../lib/sound';
+import { fitStage } from '../../lib/fitStage';
 import { REACTIONS } from '../../lib/teams';
 import { NetworkFinal } from '../network/NetworkFinal';
 import { TeamScores } from '../network/TeamScores';
@@ -101,7 +102,7 @@ export function PartyScreen({ game, joinUrl, onEvening, onHome, demo }: PartyScr
 
   const asking = party.stage !== 'intro' && party.stage !== 'reveal';
   return (
-    <div className={`pg-screen pg-${party.game}`} data-stage={party.stage} data-light={party.sport?.light ?? undefined}>
+    <div ref={fitStage} className={`pg-screen pg-${party.game}`} data-stage={party.stage} data-light={party.sport?.light ?? undefined}>
       {state.reconnecting && <p className="net-banner" role="status">Connexion perdue, reconnexion en cours…</p>}
       <div className="net-reactions" aria-hidden="true">
         {state.reactions.map((r) => <span key={r.key} style={{ left: `${8 + ((r.key * 37) % 84)}%` }}>{REACTIONS[r.emoji]}<small>{r.name}</small></span>)}
