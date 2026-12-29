@@ -398,6 +398,38 @@
     #screen-party[data-game="wolf"] { background: #b9b3ff; }
     #screen-party[data-game="lie"] { background: #ffdc9e; }
     #screen-party[data-game="bomb"] { background: #ff9466; }
+    #screen-party[data-game="race"] { background: #a5e65a; }
+    #screen-party[data-game="steal"] { background: #f2c14e; }
+    #screen-party[data-game="crazy"] { background: #ff9fd0; }
+    #screen-party[data-game="tale"] { background: #b9d8ff; }
+    #screen-party[data-game="sport"] { background: #ffc46b; }
+    #screen-party[data-light="green"] { background: #7fd67a; }
+    #screen-party[data-light="red"] { background: #ff8d85; }
+    #screen-party[data-game="lynx"] { background: #86e0d8; }
+    #screen-party[data-game="spark"] { background: #ffb347; }
+    #screen-party[data-game="monster"] { background: #c7a6ff; }
+    #screen-party[data-game="chief"] { background: #ffa3a3; }
+    .run-animal { align-self: center; width: min(60%, 26vh); aspect-ratio: 1; border-radius: 26px; background: #fff; }
+    .run-track { position: relative; height: 26px; margin: 0 13px; border-radius: 13px; background: rgba(43, 10, 47, 0.25); }
+    .run-track i { position: absolute; top: -5px; bottom: -5px; width: 6px; margin-left: 11px; border-radius: 3px; background: #a3162a; }
+    .run-track b { position: absolute; top: 0; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: var(--ink); }
+    .run-pads { flex: 1 0 260px; display: grid; grid-template-columns: 3fr 2fr; gap: 12px; }
+    .run-pads .talk-btn, .talk-btn.is-spark { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .run-pads .talk-btn:active { transform: scale(0.97); }
+    .talk-btn.is-run { background: #14773d; }
+    .talk-btn.is-jump { border: 3px solid var(--ink); background: transparent; color: var(--ink); }
+    .talk-btn.is-jump.is-now { background: #a3162a; border-color: #a3162a; color: #fff; }
+    .talk-btn.is-spark { flex: 1 0 300px; border: 6px dashed var(--ink); background: transparent; color: var(--ink); font-size: 34px; }
+    .talk-btn.is-spark.is-now { border: 0; background: #a3162a; color: #fff; font-size: 56px; }
+    .talk-btn.is-spark.is-go { border: 0; background: #14773d; color: #fff; font-size: 48px; }
+    .talk-btn.is-still { flex: 1 0 260px; font-size: 40px; }
+    .sport-count { margin: auto; font: 700 min(44vw, 220px)/1 var(--display); text-align: center; }
+    .sport-count.is-word { font-size: min(17vw, 90px); }
+    .sport-count.is-red { color: #a3162a; }
+    .talk-btn small { display: block; margin-top: 6px; font: 700 16px/1.25 var(--font); }
+    .talk-btn.is-name { min-height: 60px; font-size: 20px; overflow-wrap: anywhere; }
+    .party-ideas { display: grid; gap: 8px; list-style: none; }
+    .party-ideas li { padding: 12px 16px; border-radius: 18px; background: #fff; font: 600 20px/1.2 var(--display); }
     .secret-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 190px; padding: 20px; border: 3px dashed #fff; border-radius: 26px; background: var(--ink); color: #fff; font: 700 18px/1.35 var(--font); text-align: center; overflow-wrap: anywhere; }
     .secret-card.is-open { border-style: solid; border-color: var(--ink); background: #fff; color: var(--ink); }
     .secret-card strong { font: 700 34px/1.1 var(--display); }
@@ -443,6 +475,7 @@
     .pad-sheet { position: relative; align-self: center; width: min(100%, 58vh); }
     .pad-sheet .pad-canvas { display: block; width: 100%; }
     .pad-guide { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.3; pointer-events: none; }
+    .pad-sheet i { position: absolute; z-index: 1; height: 14px; box-sizing: border-box; border: solid #a3162a; border-width: 0 5px; pointer-events: none; }
     .pad-help { display: flex; flex-direction: column; gap: 10px; }
     .pad-help p { font-size: 15px; font-weight: 800; }
     .pad-models { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -476,6 +509,7 @@
     #screen-party .small-btn { border-color: var(--ink); background: transparent; color: var(--ink); font-size: 16px; }
     .party-choices { display: grid; gap: 10px; }
     .party-choices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .party-choices.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .party-choices .option-btn { padding: 16px 12px; }
     .party-choices .option-btn small { display: block; margin-top: 4px; font-size: 14px; }
     .party-choices .option-btn.selected { background: var(--ink); color: #fff; }
@@ -634,6 +668,8 @@
 <script src="/band.js"></script>
 <script src="/sync.js"></script>
 <script src="/talk.js"></script>
+<script src="/play.js"></script>
+<script src="/sport.js"></script>
 <script src="/party.js"></script>
 <script src="/player.js"></script>
 </body>

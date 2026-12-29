@@ -188,7 +188,8 @@ export interface NetworkReveal {
 }
 
 export type PartyGameId = 'bluff' | 'who' | 'draw' | 'number' | 'photo' | 'together' | 'chain' | 'world' | 'band' | 'sync'
-  | 'spy' | 'dial' | 'taboo' | 'mime' | 'list' | 'wolf' | 'lie' | 'bomb';
+  | 'spy' | 'dial' | 'taboo' | 'mime' | 'list' | 'wolf' | 'lie' | 'bomb'
+  | 'race' | 'steal' | 'crazy' | 'lynx' | 'spark' | 'monster' | 'chief' | 'tale' | 'sport';
 
 export type WorldPlace = 'sea' | 'forest' | 'space' | 'sky' | 'city' | 'ice' | 'castle' | 'dance';
 /** Le grand écran vivant, as chosen by the host. `places`: empty for a surprise, `minutes`: 0 for no limit, `each`: drawings per player. */
@@ -207,12 +208,16 @@ export interface PartyOption {
   chosen?: boolean;
 }
 
+/** L'œil de lynx: a picture of 1600 by 840. */
+export interface PartyScene { items: { kind: string; colour: string; flip: boolean; x: number; y: number }[]; mark: number[] }
+
 /** All that the big screen shows of a party game. */
 export interface PartyView {
   game: PartyGameId;
   name: string;
-  stage: 'intro' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal' | 'secret' | 'clue' | 'debate' | 'guess'
-    | 'pass' | 'talk' | 'fill' | 'check' | 'role' | 'night' | 'dawn' | 'card' | 'hot';
+  stage: 'intro' | 'move' | 'write' | 'pick' | 'draw' | 'vote' | 'tune' | 'play' | 'reveal' | 'secret' | 'clue' | 'debate' | 'guess'
+    | 'pass' | 'talk' | 'fill' | 'check' | 'role' | 'night' | 'dawn' | 'card' | 'hot'
+    | 'marks' | 'run' | 'choose' | 'bet' | 'look' | 'ride' | 'follow';
   round: number;
   total: number;
   /** As chosen by the host, to play again. */
@@ -232,6 +237,25 @@ export interface PartyView {
   short?: boolean;
   /** The end of the stage is a secret. */
   hidden?: boolean;
+  /** La course folle: where everybody was when this was sent, `at` out of `steps`. */
+  race?: { steps: number; hurdles: number[]; lanes: { name: string; animal: string; strokes: Stroke[]; at: number; jumps: number; place: number | null }[] };
+  /** Le voleur de trésor: what everybody did, once revealed, smallest gain first. */
+  loot?: { chest: number; moves: { name: string; act: 'take' | 'guard' | 'steal'; target: string | null; caught: boolean; gain: number }[] };
+  /** Vrai ou fou ? */
+  crazy?: { truth: boolean | null; bets: { name: string; said: boolean; stake: number; gain: number }[] };
+  /** Défis sportifs. */
+  sport?: { id: string; kind: 'count' | 'hold' | 'light'; call: string; light: 'green' | 'red' | null; ms: number } | null;
+  effort?: { lanes: { name: string; at: number; held: number | null; fell: boolean; caught: number; doubted: boolean; gain: number }[] };
+  /** Spécial Disney. */
+  tale?: { level: number; film: string; prize: number; idea: string | null } | null;
+  /** L'œil de lynx: gone while people answer. */
+  scene?: PartyScene | null;
+  /** Le grand huit. */
+  spark?: { holder: string | null; missed: string | null; turn: number; riders: { name: string; lives: number; passes: number }[] };
+  /** Le monstre à plusieurs: from head to legs. */
+  monster?: { name: string; parts: { name: string; strokes: Stroke[] }[] } | null;
+  /** Le chef d'orchestre secret. */
+  chief?: { detective: string; leader: string | null; found: boolean; wrong: string[]; tries: number; complete: boolean };
   /** Dessine et devine. */
   drawer?: string;
   hint?: string;
@@ -362,6 +386,7 @@ export type HostInMessage =
   | { type: 'party_creature'; op: 'add'; creature: Creature }
   | { type: 'party_creature'; op: 'poke'; name: string; trick: number }
   | { type: 'party_clock'; at: number; left: number }
+  | { type: 'party_run'; name: string; at: number; jumps: number }
   | { type: 'party_hit'; name: string; note: number; perfect: boolean; off: number }
   | { type: 'room_closed' }
   | { type: 'error'; code: string };

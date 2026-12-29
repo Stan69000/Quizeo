@@ -14,6 +14,7 @@ import { SetupScreen } from './components/SetupScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { GamesHome } from './components/party/GamesHome';
 import { PartyScreen } from './components/party/PartyScreen';
+import { DemoScreen } from './components/party/DemoScreen';
 import { EveningScreen } from './components/party/EveningScreen';
 import { GameId, defaultRounds, suggestNext, surpriseEvening } from './components/party/games';
 import './components/party/party-games.css';
@@ -31,7 +32,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { isWeb, usePublicUrl } from './lib/platform';
 import { randomMusic } from './lib/musicPicks';
 
-type Screen = 'setup' | 'home' | 'main' | 'quiz' | 'cinema' | 'reports' | 'players' | 'party' | 'evening';
+type Screen = 'setup' | 'home' | 'main' | 'quiz' | 'cinema' | 'reports' | 'players' | 'party' | 'evening' | 'demo';
 
 /** On the web, one room lasts the whole evening, whatever the games. */
 const ROOM_URL = isWeb ? `${window.location.origin}/ws` : null;
@@ -197,9 +198,13 @@ function App() {
             onEvening={() => setCurrentScreen('evening')}
             onNewEvening={newEvening}
             onToggleTheme={toggleTheme}
+            onDemo={() => setCurrentScreen('demo')}
             onOpenPlayers={() => setCurrentScreen('players')}
             onOpenReports={() => setCurrentScreen('reports')}
           />
+        )}
+        {currentScreen === 'demo' && (
+          <DemoScreen joinUrl={joinUrl} pin={roomPhase === 'error' ? '' : game.state.pin} players={online} onExit={() => setCurrentScreen('home')} />
         )}
         {currentScreen === 'party' && (
           <PartyScreen game={game} joinUrl={joinUrl} onEvening={() => setCurrentScreen('evening')} onHome={() => setCurrentScreen('home')} />

@@ -89,8 +89,10 @@ const newPlayer = (name, more) => ({
 });
 
 class Room {
-  constructor(pin) {
+  constructor(pin, demo = false) {
     this.pin = pin;
+    /** For the teaser of the home page: robots play alone, and nobody can enter. */
+    this.demo = demo;
     this.token = newToken();
     this.remoteKey = newToken();
     this.phase = 'lobby';
@@ -429,7 +431,7 @@ class Room {
     const count = this.connected().length;
     if (count < min || count > max || !choices.includes(rounds)) return;
     const bots = this.connected().filter((p) => p.bot).length;
-    if (bots && (bots === count || !BOT_GAMES.includes(kind))) return;
+    if (bots && ((bots === count && !this.demo) || !BOT_GAMES.includes(kind))) return;
     this.dropAbsent();
     this.options = noOptions();
     for (const p of this.players.values()) p.team = null;
@@ -705,7 +707,7 @@ function connectHost(ws, params) {
   if (rooms.size >= MAX_ROOMS) return reject(ws, 'SERVER_FULL');
   let pin;
   do pin = String(crypto.randomInt(100_000, 1_000_000)); while (rooms.has(pin));
-  const room = new Room(pin);
+  const room = new Room(pin, params.has('demo'));
   rooms.set(pin, room);
   room.attachHost(ws, false);
 }
@@ -721,7 +723,7 @@ function connectPlayer(ws, params, ip) {
   // Only failures count: a whole party usually shares one public IP.
   if (failedJoins.blocked(ip)) return reject(ws, 'RATE_LIMITED');
   const room = rooms.get(params.get('pin'));
-  if (!room) { failedJoins.hit(ip); return reject(ws, 'ROOM_NOT_FOUND'); }
+  if (!room || room.demo) { failedJoins.hit(ip); return reject(ws, 'ROOM_NOT_FOUND'); }
 
   const name = cleanName(params.get('name'));
   if (!name) return reject(ws, 'INVALID_NAME');

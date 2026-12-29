@@ -3,9 +3,9 @@
 import { Stroke } from '../../types';
 
 /** Same palette and sizes as on the phone, in game-server/public/drawing.js. */
-const INKS = ['#1d1d1f', '#e02b2b', '#ff8a00', '#ffd400', '#1f9d3a', '#1769e0', '#8b3fd9', '#8a5a2b', '#ffffff'];
+export const INKS = ['#1d1d1f', '#e02b2b', '#ff8a00', '#ffd400', '#1f9d3a', '#1769e0', '#8b3fd9', '#8a5a2b', '#ffffff'];
 const ERASER = INKS.length - 1;
-const WIDTHS = [8, 20, 52];
+export const WIDTHS = [8, 20, 52];
 
 function trace(ctx: CanvasRenderingContext2D, { size, points }: Stroke) {
   ctx.lineWidth = WIDTHS[size];

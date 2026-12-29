@@ -100,27 +100,65 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: 'La patate chaude', line: 'Trouve un mot et passe-la avant l’explosion', mood: 'Défis', min: 2, max: 16, minutes: 4, rounds: [3, 5, 8],
     rules: ['Un thème s’affiche : « Des choses rouges ».', 'Quand tu as la patate, dis une idée à voix haute, puis passe-la.', 'Elle explose sans prévenir : ne la garde pas !'],
   },
+  race: {
+    name: 'La course folle', line: 'Tapote pour courir, saute les barrières', mood: 'Défis', min: 2, max: 16, minutes: 4, rounds: [1, 3, 5],
+    rules: ['Chacun reçoit un drôle de coureur, prêt à partir ici.', 'Tapotez « Courir » le plus vite possible.', 'Devant une barrière, touchez « Saute ! », sinon il trébuche.'],
+  },
+  steal: {
+    name: 'Le voleur de trésor', line: 'Partage, garde ou vol : à qui se fier ?', mood: 'Bluff', min: 2, max: 12, minutes: 6, rounds: [5, 8, 12],
+    rules: ['Un coffre s’ouvre, et tout le monde choisit en secret.', 'Prends ta part, monte la garde, ou vole la part de quelqu’un.', 'Un voleur surpris par un garde perd 200 points !'],
+  },
+  crazy: {
+    name: 'Vrai ou fou ?', line: 'Une idée bizarre : combien tu paries ?', mood: 'Défis', min: 2, max: 30, minutes: 7, rounds: [6, 10, 15],
+    rules: ['Une affirmation bizarre s’affiche.', 'Choisis ta mise, puis dis si c’est vrai ou faux.', 'Tu gagnes ta mise, ou tu la perds.'],
+  },
+  lynx: {
+    name: 'L’œil de lynx', line: 'Dix secondes pour tout retenir', mood: 'Défis', min: 2, max: 30, minutes: 4, rounds: [4, 6, 10],
+    rules: ['Un dessin plein de détails s’affiche dix secondes.', 'Il disparaît, et une question arrive.', 'Réponds de mémoire : le plus rapide marque plus.'],
+  },
+  spark: {
+    name: 'Le grand huit', line: 'Touche l’étincelle avant qu’elle te brûle', mood: 'Défis', min: 2, max: 16, minutes: 4, rounds: [1, 3, 5],
+    rules: ['Une étincelle saute de téléphone en téléphone.', 'Touche ton écran dès qu’elle arrive chez toi, jamais avant.', 'Elle va de plus en plus vite. Le dernier à bord gagne !'],
+  },
+  monster: {
+    name: 'Le monstre à plusieurs', line: 'Une tête, un ventre, des jambes : trois artistes', mood: 'Dessin', min: 2, max: 12, minutes: 5, rounds: [1, 2, 3],
+    rules: ['Dessine une tête, puis un ventre, puis des jambes.', 'À chaque fois pour un monstre différent, sans voir le reste.', 'L’écran les assemble et les fait danser. Personne ne perd.'],
+  },
+  sport: {
+    name: 'Défis sportifs', line: 'Squats, équilibre, 1, 2, 3, soleil : on bouge !', mood: 'Défis', min: 2, max: 12, minutes: 5, rounds: [4, 6, 8],
+    rules: ['Tout le monde relève le défi en même temps, devant la télé.', 'Le téléphone dans la main sent les mouvements. Une tablette se pose : on la touche à chaque geste.', 'Faites de la place autour de vous, et chacun va à son rythme.'],
+  },
+  tale: {
+    name: 'Spécial Disney', line: 'Des questions pour tous, et pour les vrais fans', mood: 'Défis', min: 2, max: 30, minutes: 6, rounds: [6, 9, 15],
+    rules: ['Une question sur un film s’affiche, avec quatre réponses.', 'Une facile, une moyenne, une pour les vrais fans, et on recommence.', 'Après chaque réponse, une idée à découvrir : un conte, un film, un pays…'],
+  },
+  chief: {
+    name: 'Le chef d’orchestre secret', line: 'Tous copient quelqu’un, mais qui ?', mood: 'Entre nous', min: 4, max: 16, minutes: 8, rounds: [2, 4, 6],
+    rules: ['Un chef secret lance des gestes, et tout le monde le copie.', 'L’enquêteur regarde et cherche qui mène la danse.', 'S’il ne trouve pas, le chef gagne.'],
+  },
 };
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
 
 const ROUNDS_LABEL: Partial<Record<GameId, string>> = { draw: 'Tours par joueur', chain: 'Parties', world: 'Décors', band: 'Morceaux', sync: 'Niveaux',
   spy: 'Manches', dial: 'Manches', taboo: 'Tours par équipe', mime: 'Cartes', list: 'Lettres', wolf: 'Nuits', lie: 'Tours par joueur', bomb: 'Manches',
+  race: 'Courses', steal: 'Coffres', lynx: 'Dessins', sport: 'Défis', spark: 'Tours', monster: 'Tours', chief: 'Manches',
 };
 export const roundsLabel = (id: GameId) => ROUNDS_LABEL[id] ?? 'Questions';
 
 /** One turn each is already long, and so is one story each. */
-const LONG: GameId[] = ['draw', 'chain', 'wolf', 'lie'];
+const LONG: GameId[] = ['draw', 'chain', 'wolf', 'lie', 'monster'];
 export const defaultRounds = (id: GameId) => GAMES[id].rounds[LONG.includes(id) ? 0 : 1];
 
 /** Games that made-up players can play. Same list in game-server/lib/bots.js. */
-const BOT_GAMES: GameId[] = ['blind', 'bluff', 'who', 'number', 'photo', 'world'];
+const BOT_GAMES: GameId[] = ['blind', 'bluff', 'who', 'number', 'photo', 'world', 'race', 'steal', 'crazy', 'lynx', 'spark', 'monster', 'tale'];
+export const withBots = (id: GameId) => BOT_GAMES.includes(id);
 export const MAX_BOTS = 8;
 
 const canPlay = (id: GameId, players: number, bots: number) => !missing(id, players, bots);
 
 /** Why this game cannot start, or nothing. */
 export function missing(id: GameId, players: number, bots: number): string {
-  if (bots && !BOT_GAMES.includes(id)) return 'Les robots ne savent pas jouer à ce jeu';
+  if (bots && !withBots(id)) return 'Les robots ne savent pas jouer à ce jeu';
   if (bots && bots === players) return 'Il faut au moins un vrai joueur';
   const { min, max } = GAMES[id];
   if (players < min) return `Il faut au moins ${min} joueur${min > 1 ? 's' : ''}`;
@@ -157,6 +195,15 @@ const ART: Record<string, ReactNode> = {
   wolf: <><path d="M16 10l18 16h32l18-16v42L62 78 50 92 38 78 16 52z" {...shape} /><path d="M34 48l8 5M66 48l-8 5M44 74h12" {...line} /></>,
   lie: <><path d="M8 24h84v20H8zM8 54h84v20H8z" {...shape} /><path d="M18 34l5 5 9-10M18 59l11 10M29 59 18 69M44 34h36M44 64h36" {...line} strokeWidth={4} /></>,
   bomb: <><circle cx="44" cy="58" r="32" {...shape} /><path d="M66 34l10-10q8-8 14 2" {...line} strokeWidth={6} /><path d="M32 52q2-10 12-12M88 40l4 6M78 12V6M94 14l5-4" {...line} /></>,
+  race: <><path d="M62 92V44M88 92V44M58 50h34M58 66h34" {...line} strokeWidth={6} /><path d="M8 46q0-14 16-14h14l4-14 6 10q10 2 8 12l-14 6-4 12H18l-8 14" {...shape} /><path d="M34 58l10 12M46 36v1" {...line} /></>,
+  steal: <><path d="M10 48h80v40H10z" {...shape} /><path d="M10 48q0-32 40-32t40 32z" {...shape} /><path d="M42 42h16v18H42z" {...shape} fill="#ffd23f" /><path d="M50 50v3M24 24v24M76 24v24" {...line} /></>,
+  crazy: <><path d="M28 34q0-24 23-24t23 22q0 14-14 20-8 4-8 14" {...line} strokeWidth={11} /><path d="M28 34q0-24 23-24t23 22q0 14-14 20-8 4-8 14" {...line} stroke="#fff" strokeWidth={3} /><circle cx="52" cy="86" r="7" fill="#2b0a2f" /></>,
+  sport: <><circle cx="60" cy="17" r="11" {...shape} /><path d="M56 32 44 58l20 8-6 26M44 58 34 76H14M56 34 34 36 24 50M56 34l14 14 16-8" {...line} strokeWidth={8} /></>,
+  tale: <><path d="M14 88V46h16v12h10V36h20v22h10V46h16v42z" {...shape} /><path d="M14 46l8-18 8 18M40 36l10-26 10 26M70 46l8-18 8 18M43 88V74q7-10 14 0v14" {...line} /></>,
+  lynx: <><path d="M4 52Q50 2 96 52 50 98 4 52z" {...shape} /><circle cx="50" cy="51" r="20" {...line} /><path d="M50 36q8 15 0 30-8-15 0-30z" fill="#2b0a2f" /></>,
+  spark: <><path d="M50 50C62 10 94 8 94 50S62 90 50 50 6 8 6 50s32 40 44 0z" {...line} strokeWidth={6} /><path d="M56 26 38 54h12l-6 22 20-30H52z" {...shape} fill="#ffd23f" /></>,
+  monster: <><path d="M26 34 18 10l16 10h32l16-10-8 24v18H26z" {...shape} /><path d="M20 52h60v22H20zM28 74v18h14V74M58 74v18h14V74M20 60 6 48M80 60l14-12" {...shape} /><path d="M40 34v2M60 34v2M40 44h20" {...line} /></>,
+  chief: <><circle cx="34" cy="30" r="14" {...shape} /><path d="M12 90V72q0-18 22-18t22 18v18z" {...shape} /><path d="M54 62 74 44 92 12" {...line} strokeWidth={6} /><path d="M70 74q8-8 16 0M72 90q10-10 20 0" {...line} /></>,
   photo: <><path d="M10 30h20l8-12h24l8 12h20v52H10z" {...shape} /><circle cx="50" cy="55" r="17" {...line} /><circle cx="50" cy="55" r="6" fill="#2b0a2f" /></>,
 };
 

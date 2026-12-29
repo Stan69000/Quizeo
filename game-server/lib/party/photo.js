@@ -29,7 +29,7 @@ class Photo extends PartyGame {
       if (entry.vote === null) continue;
       const option = this.options[entry.vote];
       option.voters.push(player);
-      if (option.text === this.question.truth) entry.gain = FOUND + Math.round((SPEED * entry.at) / VOTE_MS / 10) * 10;
+      if (option.text === this.question.truth) entry.gain = FOUND + Math.round((SPEED * entry.at) / this.durationMs / 10) * 10;
     }
   }
 

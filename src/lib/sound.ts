@@ -70,3 +70,47 @@ export function playPodiumSound() {
 /** La patate chaude. Always the same pace: it must not tell when it bursts. */
 export const playTickSound = () => playNotes([{ freq: 1250, dur: 0.05, type: 'square', volume: 0.08 }]);
 export const playBoomSound = () => playNotes([[180, 0, 0.9], [90, 0, 1.1], [130, 0.05, 0.7], [320, 0, 0.25]].map(([freq, at, dur]) => ({ freq, at, dur, type: 'sawtooth', volume: 0.22 })));
+
+/** A home-made tune under the demo, in a loop. Returns what stops it. */
+export function startDemoTune(): () => void {
+  let ctx: AudioContext;
+  try { ctx = getAudioCtx(); } catch { return () => {}; }
+  const out = ctx.createGain();
+  out.gain.value = 0.4;
+  out.connect(ctx.destination);
+  const EIGHTH = 60 / 124 / 2;
+  /** Bass, then the three notes of the chord: la mineur, fa, do, sol. */
+  const CHORDS = [[110, 440, 523, 659], [87, 440, 523, 698], [131, 392, 523, 659], [98, 392, 494, 587]];
+  const MELODY = [3, 0, 2, 3, 0, 2, 1, 2];
+  const note = (freq: number, at: number, dur: number, type: OscillatorType, volume: number, slideTo?: number) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, at);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, at + dur);
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    osc.connect(gain).connect(out);
+    osc.start(at);
+    osc.stop(at + dur + 0.01);
+  };
+  let step = 0;
+  let at = 0;
+  // A little ahead of the clock: timers are too rough to keep a rhythm.
+  const timer = window.setInterval(() => {
+    if (ctx.state !== 'running') return;
+    if (at < ctx.currentTime) at = ctx.currentTime + 0.05;
+    for (; at < ctx.currentTime + 0.4; at += EIGHTH, step += 1) {
+      const chord = CHORDS[Math.floor(step / 8) % CHORDS.length];
+      if (step % 2 === 0) note(150, at, 0.16, 'sine', 0.5, 45);
+      else note(chord[0] * 2, at, 0.18, 'triangle', 0.3);
+      note(chord[0], at, 0.2, 'triangle', 0.35);
+      if (MELODY[step % 8]) note(chord[MELODY[step % 8]] * (step % 64 >= 32 ? 2 : 1), at, 0.22, 'square', 0.07);
+    }
+  }, 100);
+  return () => {
+    window.clearInterval(timer);
+    out.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+    window.setTimeout(() => out.disconnect(), 800);
+  };
+}

@@ -10,7 +10,7 @@ import { toggleFullscreen } from '../../lib/fullscreen';
 import { Confetti, Crowd, StringLights } from '../PartyScene';
 import { MusicButton } from '../MusicButton';
 import { QrCode } from '../QrCode';
-import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, MAX_BOTS, missing, roundsLabel } from './games';
+import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, MAX_BOTS, missing, roundsLabel, withBots } from './games';
 import { DEFAULT_WORLD, WorldOptions } from './WorldSettings';
 import '../HomeScreen.css';
 
@@ -22,16 +22,19 @@ interface GamesHomeProps {
   onSurprise: () => void;
   onEvening: () => void;
   onNewEvening: () => void;
+  onDemo: () => void;
   onToggleTheme: () => void;
   onOpenReports: () => void;
   onOpenPlayers: () => void;
 }
 
 const SHOWN = 12;
+/** Nobody in the room and nobody at the keyboard: the demo starts by itself. */
+const IDLE_MS = 3 * 60_000;
 /** No line may start with a punctuation mark. */
 const unbroken = (text: string) => text.replace(/ ([:?!])/g, '\u00a0$1');
 
-export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onEvening, onNewEvening, onToggleTheme, onOpenReports, onOpenPlayers }: GamesHomeProps) {
+export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onEvening, onNewEvening, onDemo, onToggleTheme, onOpenReports, onOpenPlayers }: GamesHomeProps) {
   useMenuMusic();
   const { state } = game;
   const [open, setOpen] = useState<GameId | null>(null);
@@ -42,6 +45,17 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
   const lost = state.phase === 'error' || state.closed;
 
   useEffect(() => { getReports().then((d) => setReportCount(d.reports.length)).catch(() => {}); }, []);
+
+  const idle = !open && !lost && players.length === 0;
+  useEffect(() => {
+    if (!idle) return;
+    let timer: number | undefined;
+    const wait = () => { window.clearTimeout(timer); timer = window.setTimeout(() => (document.hidden ? wait() : onDemo()), IDLE_MS); };
+    const signs = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchmove'];
+    signs.forEach((s) => window.addEventListener(s, wait, { passive: true }));
+    wait();
+    return () => { window.clearTimeout(timer); signs.forEach((s) => window.removeEventListener(s, wait)); };
+  }, [idle]);
 
   return (
     <div className="qz-home"><div className="qz-poster pg-home">
@@ -55,6 +69,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
           <h1>On joue à quoi ce soir ?</h1>
         </div>
         <div className="qz-topbar-actions">
+          <button className="qz-reports-btn" onClick={onDemo} title="Un aperçu des jeux, joué par des robots">Démo</button>
           <MusicButton className="qz-reports-btn" />
           <button className="qz-reports-btn" onClick={onOpenPlayers}>Joueurs</button>
           <button className="qz-reports-btn" onClick={onOpenReports}>Signalements{reportCount > 0 && <strong>{reportCount}</strong>}</button>
@@ -81,7 +96,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
               </div>}
               {GAME_IDS.filter((id) => !mood || GAMES[id].mood === mood).map((id) => (
                 <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
-                  <span className="pg-tile-head"><GameArt id={id} /><small><span>{Math.max(2, GAMES[id].min)}-{GAMES[id].max} joueurs</span> <span>{GAMES[id].minutes} min</span></small></span>
+                  <span className="pg-tile-head"><GameArt id={id} /><small><span>{Math.max(2, GAMES[id].min)}-{GAMES[id].max} joueurs</span> <span>{GAMES[id].minutes} min</span>{withBots(id) && <span className="pg-tag">Avec robots</span>}</small></span>
                   <span className="pg-tile-name">{unbroken(GAMES[id].name)}</span>
                   <span>{unbroken(GAMES[id].line)}</span>
                 </button>
@@ -116,6 +131,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
                 {players.length > SHOWN && <li>et {players.length - SHOWN} autres</li>}
               </ul>
               {bots < MAX_BOTS && <button className="pg-line-btn" onClick={() => game.send({ type: 'add_bot' })} title="Un joueur fictif, pour compléter la salle">Ajouter un robot</button>}
+              {bots > 0 && <p>Les robots jouent aux jeux marqués « Avec robots ».</p>}
               {state.evening.games.length > 0 && <button className="pg-line-btn" onClick={onEvening}>Classement de la soirée</button>}
             </>
           )}
@@ -147,7 +163,7 @@ function GameSheet({ id, players, bots, onBack, onBlindTest, onParty }: GameShee
         <GameArt id={id} />
         <div>
           <h2 id="pg-sheet-name">{name}</h2>
-          <p>{Math.max(2, min)} à {max} joueurs · {minutes} min</p>
+          <p>{Math.max(2, min)} à {max} joueurs · {minutes} min · {withBots(id) ? 'avec ou sans robots' : 'sans robots'}</p>
         </div>
       </div>
       <Rules id={id} />
