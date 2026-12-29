@@ -6,16 +6,16 @@ import { PartyGameId, WorldPlace } from '../../types';
 import { useMenuMusicStatus } from '../../lib/menuMusic';
 import { startDemoTune } from '../../lib/sound';
 import { MusicButton } from '../MusicButton';
-import { QrCode } from '../QrCode';
+import { fitStage } from '../../lib/fitStage';
 import { GAMES, GAME_IDS, GameArt } from './games';
 import { PartyScreen } from './PartyScreen';
 import { DEFAULT_WORLD } from './WorldSettings';
 
 interface DemoScreenProps {
-  /** Where the guests go, and the code of the real room: they can enter while the demo runs. */
-  joinUrl: string;
-  pin: string;
-  players: number;
+  /** Already in the real room, which stays open meanwhile. */
+  players?: number;
+  /** On the public page: the show is played once, then says how to be invited. */
+  visitor?: boolean;
   onExit: () => void;
 }
 
@@ -42,10 +42,30 @@ const CLIPS: { id: PartyGameId; rounds: number; ms: number; from?: string; cut?:
 const LAST = CLIPS.length + 2;
 const ALSO = GAME_IDS.filter((id) => !CLIPS.some((c) => c.id === id));
 
-export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
-  const { state, send } = useNetworkGame(`${window.location.origin}/ws`, { demo: true });
-  const { phase, party } = state;
+/** What it takes to play: one screen for all, and a phone or a tablet each. */
+const Devices = ({ screen = true }) => (
+  <svg className="pg-devices" viewBox={screen ? '0 0 200 120' : '18 48 180 72'} aria-hidden="true">
+    {screen && <>
+      <rect x="38" y="6" width="124" height="74" rx="8" fill="#2b0a2f" stroke="#fff" strokeWidth="4" />
+      <path d="M92 28v24l22-12z" fill="#ffd23f" stroke="#ffd23f" strokeWidth="4" strokeLinejoin="round" />
+    </>}
+    <g stroke="#2b0a2f" strokeWidth="4">
+      <rect x="22" y="52" width="36" height="64" rx="7" fill="#fff" />
+      <rect x="116" y="58" width="78" height="56" rx="7" fill="#fff" />
+    </g>
+    <path d="M29 62h22v12H29z" fill="#ff5b50" /><path d="M29 77h22v12H29z" fill="#1fd1c1" /><path d="M29 92h22v12H29z" fill="#ffd23f" />
+    <path d="M125 67h28v17h-28z" fill="#ff5b50" /><path d="M157 67h28v17h-28z" fill="#1fd1c1" /><path d="M125 88h28v17h-28z" fill="#ffd23f" /><path d="M157 88h28v17h-28z" fill="#9b6bff" />
+    <circle className="is-tap" cx="40" cy="83" r="11" fill="none" stroke="#2b0a2f" strokeWidth="4" />
+    <circle className="is-tap" cx="171" cy="76" r="11" fill="none" stroke="#2b0a2f" strokeWidth="4" />
+  </svg>
+);
+
+export function DemoScreen({ players = 0, visitor = false, onExit }: DemoScreenProps) {
   const [scene, setScene] = useState(0);
+  const [refused, setRefused] = useState(false);
+  const over = visitor && scene === LAST;
+  const { state, send } = useNetworkGame(over ? null : `${window.location.origin}/ws`, { demo: visitor ? 'public' : 'host' });
+  const { phase, party } = state;
   /** The title card has been read. */
   const [read, setRead] = useState(false);
   const [open, setOpen] = useState(false);
@@ -60,12 +80,20 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
   useEffect(() => (musical ? startDemoTune() : undefined), [musical]);
 
   useEffect(() => {
+    // A visitor who touches the screen only wants the sound.
+    if (visitor) return undefined;
     const leave = () => exit.current();
     // Deferred: the click that opened the demo is still on its way up.
-    const timer = window.setTimeout(() => { window.addEventListener('click', leave); window.addEventListener('keydown', leave); }, 0);
+    const timer = window.setTimeout(() => window.addEventListener('click', leave), 0);
+    window.addEventListener('keydown', leave);
     return () => { window.clearTimeout(timer); window.removeEventListener('click', leave); window.removeEventListener('keydown', leave); };
-  }, []);
-  useEffect(() => { if (phase === 'error') exit.current(); }, [phase]);
+  }, [visitor]);
+  useEffect(() => {
+    if (phase !== 'error') return;
+    if (!visitor) { exit.current(); return; }
+    setRefused(true);
+    setScene(LAST);
+  }, [phase, visitor]);
 
   // The room follows the scene.
   const seated = state.players.length;
@@ -78,12 +106,13 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
   }, [phase, party?.game, clip, open, seated, send]);
 
   useEffect(() => {
+    if (over) return undefined;
     const next = () => { setOpen(false); setRead(false); setScene((n) => (n + 1) % (LAST + 1)); };
     const waits = !clip ? [window.setTimeout(next, scene === 0 ? TITLE_MS : scene === LAST ? JOIN_MS : ALSO_MS)]
       : open ? [window.setTimeout(next, clip.ms)]
         : [window.setTimeout(() => setRead(true), CARD_MS), window.setTimeout(next, STUCK_MS)];
     return () => waits.forEach(window.clearTimeout);
-  }, [scene, clip, open]);
+  }, [scene, clip, open, over]);
 
   useEffect(() => {
     if (!read || !worth || open) return;
@@ -98,45 +127,59 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
     return () => window.clearTimeout(timer);
   }, [cut, send]);
 
-  const address = joinUrl.replace(/^https?:\/\//, '');
   const badge = (
     <aside className="pg-demo-room">
       <p>
-        <strong>{pin ? 'Entrez quand vous voulez' : 'Touchez l’écran pour jouer'}</strong>
-        <span>{pin && `${address} · code ${pin}`}</span>
+        <strong>Chacun joue sur son écran</strong>
+        <span>Téléphone ou tablette</span>
         {players > 0 && <span>{players} joueur{players > 1 ? 's' : ''} déjà dans la salle</span>}
       </p>
-      {pin && <QrCode text={`${joinUrl}/?pin=${pin}`} label="QR code pour rejoindre la soirée" />}
+      <Devices screen={false} />
     </aside>
   );
 
   let shown: ReactNode;
   if (clip && open && onAir) {
-    shown = <PartyScreen game={{ state, send }} joinUrl={joinUrl} onEvening={onExit} onHome={onExit} demo={<footer className="pg-demo-foot"><p><strong>{GAMES[clip.id].name}</strong><span>{GAMES[clip.id].line}</span></p>{badge}</footer>} />;
+    shown = <PartyScreen game={{ state, send }} joinUrl="" onEvening={onExit} onHome={onExit} demo={<footer className="pg-demo-foot"><p><strong>{GAMES[clip.id].name}</strong><span>{GAMES[clip.id].line}</span></p>{badge}</footer>} />;
   } else if (clip) {
     shown = (
-      <div className={`pg-demo-card pg-${clip.id}`} key={scene}>
+      <div ref={fitStage} className={`pg-demo-card pg-${clip.id}`} key={scene}>
         <GameArt id={clip.id} />
         <h1>{GAMES[clip.id].name}</h1>
         <p>{GAMES[clip.id].line}</p>
       </div>
     );
   } else if (scene === 0) {
-    shown = <div className="pg-demo-card pg-demo-dark" key="title"><strong className="pg-logo">Quizeo</strong><h1>Ce soir, on joue !</h1><p>La télé au milieu, un téléphone chacun</p></div>;
+    shown = (
+      <div ref={fitStage} className="pg-demo-card pg-demo-dark" key="title">
+        <strong className="pg-logo">Quizeo</strong>
+        <Devices />
+        <h1>À vous de jouer !</h1>
+        <p>Un grand écran pour tous, un téléphone ou une tablette chacun</p>
+      </div>
+    );
   } else if (scene < LAST) {
     shown = (
-      <div className="pg-demo-card pg-demo-dark" key="also">
+      <div ref={fitStage} className="pg-demo-card pg-demo-dark" key="also">
         <h1>Et aussi…</h1>
         <ul>{ALSO.map((id, i) => <li key={id} className={`pg-${id}`} style={{ animationDelay: `${0.4 + i * 0.16}s` }}><GameArt id={id} />{GAMES[id].name}</li>)}</ul>
       </div>
     );
   } else {
     shown = (
-      <div className="pg-demo-card pg-demo-dark" key="join">
-        <h1>{GAME_IDS.length} jeux, un seul code</h1>
-        {pin && <QrCode text={`${joinUrl}/?pin=${pin}`} label="QR code pour rejoindre la soirée" />}
-        {pin && <strong className="pg-pin">{pin}</strong>}
-        <p>{pin ? address : 'Touchez l’écran pour jouer'}</p>
+      <div ref={fitStage} className="pg-demo-card pg-demo-dark" key="join">
+        <Devices />
+        <h1>{refused ? 'La démo fait une pause' : `${GAME_IDS.length} jeux, à chacun son écran`}</h1>
+        <p>{refused ? 'Réessaie dans une minute' : 'Un téléphone ou une tablette par joueur, rien à installer'}</p>
+        {visitor ? (
+          <>
+            <strong className="pg-demo-invite">Sur invitation uniquement</strong>
+            <div className="pg-demo-links">
+              <a className="pg-btn" href="/">J’ai un code</a>
+              <button className="pg-btn pg-btn--white" onClick={() => { setRefused(false); setScene(0); }}>Revoir la démo</button>
+            </div>
+          </>
+        ) : <p>Touchez l’écran pour jouer</p>}
       </div>
     );
   }
@@ -144,11 +187,11 @@ export function DemoScreen({ joinUrl, pin, players, onExit }: DemoScreenProps) {
   return (
     <div className="pg-demo" data-scene={clip ? (clip.place === 'space' ? 'world-space' : clip.id) : ['title', 'also', 'join'][scene === 0 ? 0 : scene - LAST + 2]} data-open={open}>
       {shown}
-      <div className="pg-demo-tools">
+      {!over && <div className="pg-demo-tools">
         {/* Any other click ends the demo. */}
         <span onClick={(e) => e.stopPropagation()}><MusicButton className="pg-demo-exit" /></span>
         <button className="pg-demo-exit" onClick={onExit}>Arrêter la démo</button>
-      </div>
+      </div>}
     </div>
   );
 }

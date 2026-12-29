@@ -98,7 +98,7 @@ export function NetworkFinal({ rankings, teams, theme, closed, together, onRepla
         {!together && !teamsOnly && <ShareImageButton className="net-action-btn net-action-end" result={{ theme, players: rankings, teams }} />}
         {!closed && onChangeMusic && <button className="net-action-btn net-action-end" onClick={onChangeMusic}>Changer la musique</button>}
         {!closed && <button className={`net-action-btn ${onEvening ? 'net-action-end' : 'net-action-next'}`} onClick={onReplay}>Rejouer avec les mêmes joueurs</button>}
-        {onEvening && <button className="net-action-btn net-action-next" onClick={onEvening}>Classement de la soirée</button>}
+        {onEvening && <button className="net-action-btn net-action-next" onClick={onEvening}>Classement général</button>}
       </div>
     </>
   );

@@ -23,10 +23,10 @@ const COLUMNS = 5;
 
 function headline(rankings: EveningRow[], finished: boolean) {
   const first = rankings.filter((r) => r.rank === 1).map((r) => r.name);
-  if (!first.length) return 'La soirée commence';
+  if (!first.length) return 'La partie commence';
   if (first.length > 3) return `Égalité entre ${first.length} joueurs !`;
-  if (first.length > 1) return `${first.slice(0, -1).join(', ')} et ${first[first.length - 1]} ${finished ? 'gagnent la soirée' : 'mènent la soirée'}${finished ? ' !' : ''}`;
-  return finished ? `${first[0]} gagne la soirée !` : `${first[0]} mène la soirée`;
+  if (first.length > 1) return `${first.slice(0, -1).join(', ')} et ${first[first.length - 1]} ${finished ? 'gagnent la partie' : 'mènent la partie'}${finished ? ' !' : ''}`;
+  return finished ? `${first[0]} gagne la partie !` : `${first[0]} mène la partie`;
 }
 
 export function EveningScreen({ game, next, onNext, onOtherGame, onNewEvening }: EveningScreenProps) {
@@ -55,7 +55,7 @@ export function EveningScreen({ game, next, onNext, onOtherGame, onNewEvening }:
       <div className="pg-columns">
         <section className="pg-main pg-board">
           <table>
-            <caption>Classement de la soirée</caption>
+            <caption>Classement général</caption>
             <thead>
               <tr>
                 <th scope="col" colSpan={2}>Joueur</th>
@@ -80,8 +80,8 @@ export function EveningScreen({ game, next, onNext, onOtherGame, onNewEvening }:
         {finished || gone ? (
           <section className="pg-sheet pg-next pg-blind">
             <h2>{gone ? 'La salle s’est fermée' : 'Bravo à tous !'}</h2>
-            <p>Une nouvelle soirée aura un nouveau code et repartira de zéro.</p>
-            <button className="pg-btn pg-btn--white" onClick={onNewEvening}>Nouvelle soirée</button>
+            <p>Une nouvelle partie aura un nouveau code et repartira de zéro.</p>
+            <button className="pg-btn pg-btn--white" onClick={onNewEvening}>Nouvelle partie</button>
             {!gone && <button className="pg-line-btn" onClick={() => setFinished(false)}>Encore un jeu</button>}
           </section>
         ) : (
@@ -92,7 +92,7 @@ export function EveningScreen({ game, next, onNext, onOtherGame, onNewEvening }:
             <button className="pg-btn pg-btn--white" onClick={onNext} disabled={Boolean(problem)}>{problem || 'Enchaîner'}</button>
             <div className="pg-choices">
               <button className="pg-line-btn" onClick={onOtherGame}>Autre jeu</button>
-              <button className="pg-line-btn" onClick={() => setFinished(true)}>Finir la soirée</button>
+              <button className="pg-line-btn" onClick={() => setFinished(true)}>Finir la partie</button>
             </div>
           </section>
         )}

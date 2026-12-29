@@ -347,6 +347,6 @@ function renderEvening({ games, rankings }) {
       row.append(el('span', '', name), el('span', '', mine ? mine + (mine > 1 ? ' points' : ' point') : 'pas joué'));
       list.append(row);
     });
-    box.replaceChildren(el('h2', '', 'Ta soirée'), figures, list);
+    box.replaceChildren(el('h2', '', 'Ta partie'), figures, list);
   });
 }

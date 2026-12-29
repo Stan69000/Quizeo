@@ -89,6 +89,8 @@ setup → home → main (download)
 Same React app without Tauri, served by `game-server/` with the multiplayer rooms.
 
 - `/` is the players' phone page (`game-server/public/`), `/hote` the host app (`dist/`), protected by Authentik (OIDC) or `HOST_CODE`
+- `/demo` is the only part of the host app open to everybody (`PublicDemo.tsx`): robots play in a room that nobody can enter. `connectVisitor()` in `rooms.js` caps these rooms and `DEMO_COMMANDS` lists all they may do. A demo never marks a question as seen, and shows neither code nor QR code
+- Never write « soirée » or « ce soir » on screen: people play at any time of the day. `evening` remains the name in the code for a series of games
 - `src/lib/platform.ts` is the only place that knows whether it runs in Tauri or on the web
 - `game-server/lib/`: `rooms.js` (game state, server-side timing), `deezer.js`, `films.js` (film, series or cartoon of each track: from its title, or from the song itself on Wikidata), `enrichment.js`, `auth.js` (host session), `oidc.js` (Authentik), `reports.js` (reported mistakes and corrections), `profiles.js` (opt-in progress), `store.js` (JSON files in `DATA_DIR`)
 - Room options: buzzers (first to buzz answers aloud, host judges, a wrong answer locks for 5 s), three lives (excludes teams), jokers (exclude buzzers). The server clock freezes during a pause or an answer

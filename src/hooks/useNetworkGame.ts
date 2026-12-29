@@ -183,9 +183,9 @@ const savedRoom = (): Room | null => { try { return JSON.parse(sessionStorage.ge
  * Host side of the online games: opens a room and follows the server's state.
  * The room lasts as long as `serverUrl` is set, so that several games can follow.
  * With `keep`, it also outlives a reload of the page. A new `evening` opens a new room.
- * With `demo`, robots play alone in it.
+ * With `demo`, robots play alone in it. A `public` demo needs no host session.
  */
-export function useNetworkGame(serverUrl: string | null, { keep = false, evening = 0, demo = false } = {}) {
+export function useNetworkGame(serverUrl: string | null, { keep = false, evening = 0, demo }: { keep?: boolean; evening?: number; demo?: 'host' | 'public' } = {}) {
   const [state, setState] = useState<NetworkGameState>(INITIAL_STATE);
   const wsRef = useRef<WebSocket | null>(null);
 
@@ -199,7 +199,7 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
     let retry: number | undefined;
 
     const open = () => {
-      const params = new URLSearchParams({ role: 'host', ...(demo ? { demo: '1' } : {}), ...room });
+      const params = new URLSearchParams({ role: 'host', ...(demo && { demo }), ...room });
       let ws: WebSocket;
       try {
         ws = new WebSocket(`${serverUrl.replace(/^http/, 'ws')}?${params}`);
