@@ -28,6 +28,11 @@ const { cleanTrack, text, KINDS } = require('./reports');
 const MAX_PLAYERS = 100;
 const MAX_ROOMS = 100;
 const MAX_ROUNDS = 100;
+/** Demos watched by visitors, at the same time: they must never take the place of real games. */
+const MAX_VISITOR_DEMOS = 20;
+/** The show lasts less than three minutes. */
+const VISITOR_DEMO_TTL_MS = 5 * 60 * 1000;
+const DEMO_COMMANDS = ['add_bot', 'start_party', 'party_next', 'party_clock', 'end_game', 'new_game', 'close_room'];
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 const HOST_GRACE_MS = 60_000;
 /** Long enough for a dinner between two games. */
@@ -57,6 +62,9 @@ let gameOver = () => {};
 let draw = () => { throw new Error('No questions'); };
 const QUESTION_KINDS = ['title', 'artist', 'both', 'film', 'decade'];
 const failedJoins = createLimiter(20);
+/** Per address and per minute. A whole family can watch from one address. */
+const visitorDemos = createLimiter(10);
+const drawForDemo = (kind, asked, keep) => draw(kind, asked, keep, false);
 
 const newToken = () => crypto.randomBytes(16).toString('hex');
 const MAX_GUESTS = 12;
@@ -89,10 +97,12 @@ const newPlayer = (name, more) => ({
 });
 
 class Room {
-  constructor(pin, demo = false) {
+  constructor(pin, { demo = false, visitor = false } = {}) {
     this.pin = pin;
     /** For the teaser of the home page: robots play alone, and nobody can enter. */
     this.demo = demo;
+    /** Opened from the public page, by somebody who is not a host. */
+    this.visitor = visitor;
     this.token = newToken();
     this.remoteKey = newToken();
     this.phase = 'lobby';
@@ -119,7 +129,7 @@ class Room {
     this.jibe = createJibes();
     this.timer = null;
     this.hostTimer = null;
-    this.ttlTimer = setTimeout(() => this.destroy(), ROOM_TTL_MS);
+    this.ttlTimer = setTimeout(() => this.destroy(), visitor ? VISITOR_DEMO_TTL_MS : ROOM_TTL_MS);
     this.pingTimer = setInterval(() => this.ping(), PING_MS);
   }
 
@@ -407,8 +417,10 @@ class Room {
   newGame() {
     if (this.phase !== 'final') return;
     clearTimeout(this.timer);
-    clearTimeout(this.ttlTimer);
-    this.ttlTimer = setTimeout(() => this.destroy(), ROOM_TTL_MS);
+    if (!this.visitor) {
+      clearTimeout(this.ttlTimer);
+      this.ttlTimer = setTimeout(() => this.destroy(), ROOM_TTL_MS);
+    }
     Object.assign(this, { phase: 'lobby', round: 0, totalRounds: 0, question: null, lastReveal: null, party: null, buzz: null, paused: false, versus: false, jibe: createJibes() });
     for (const p of this.players.values()) Object.assign(p, freshGame());
     this.toAll('lobby');
@@ -438,7 +450,7 @@ class Room {
     this.playersChanged();
     this.theme = name;
     this.phase = 'party';
-    this.party = createParty(this, kind, rounds, draw, settings);
+    this.party = createParty(this, kind, rounds, this.demo ? drawForDemo : draw, settings);
     this.party.start();
   }
 
@@ -491,6 +503,7 @@ class Room {
   }
 
   onHostMessage(msg) {
+    if (this.demo && !DEMO_COMMANDS.includes(msg.type)) return;
     switch (msg.type) {
       case 'configure': {
         if (this.phase !== 'lobby' || !TEAM_CHOICES.includes(msg.teams)) return;
@@ -704,12 +717,29 @@ function connectHost(ws, params) {
     if (!room || room.token !== params.get('token')) return reject(ws, 'ROOM_NOT_FOUND');
     return room.attachHost(ws, true);
   }
+  openRoom(ws, { demo: params.has('demo') });
+}
+
+function openRoom(ws, kind) {
   if (rooms.size >= MAX_ROOMS) return reject(ws, 'SERVER_FULL');
   let pin;
   do pin = String(crypto.randomInt(100_000, 1_000_000)); while (rooms.has(pin));
-  const room = new Room(pin, params.has('demo'));
+  const room = new Room(pin, kind);
   rooms.set(pin, room);
   room.attachHost(ws, false);
+}
+
+/** The demo of the public page: no session needed, so it can only open or find again a demo. */
+function connectVisitor(ws, params, ip) {
+  if (params.has('pin')) {
+    const room = rooms.get(params.get('pin'));
+    if (!room?.visitor || room.token !== params.get('token')) return reject(ws, 'ROOM_NOT_FOUND');
+    return room.attachHost(ws, true);
+  }
+  if (visitorDemos.blocked(ip)) return reject(ws, 'RATE_LIMITED');
+  if ([...rooms.values()].filter((r) => r.visitor).length >= MAX_VISITOR_DEMOS) return reject(ws, 'SERVER_FULL');
+  visitorDemos.hit(ip);
+  openRoom(ws, { demo: true, visitor: true });
 }
 
 function connectRemote(ws, params, ip) {
@@ -758,4 +788,4 @@ function guestNames(pin, ip) {
   return room.guests.filter((name) => ![...room.players.values()].some((p) => sameName(p.name, name)));
 }
 
-module.exports = { guestNames, connectHost, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount: () => rooms.size, onReport: (handler) => { report = handler; }, onGameOver: (handler) => { gameOver = handler; }, onDraw: (handler) => { draw = handler; } };
+module.exports = { guestNames, connectHost, connectPlayer, connectRemote, connectVisitor, reject, MAX_PLAYERS, roomCount: () => rooms.size, onReport: (handler) => { report = handler; }, onGameOver: (handler) => { gameOver = handler; }, onDraw: (handler) => { draw = handler; } };

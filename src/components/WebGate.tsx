@@ -39,6 +39,7 @@ export function WebGate({ children }: { children: ReactNode }) {
         {error && <p className="web-gate-error" role="alert">{error}</p>}
         <a className="btn-primary btn-large" href="/auth/login">Se connecter</a>
         <a href="/">Rejoindre une partie avec un code</a>
+        <a href="/demo">Voir la démo</a>
       </div></GateScene>
     );
   }
@@ -65,6 +66,7 @@ export function WebGate({ children }: { children: ReactNode }) {
       {error && <p className="web-gate-error" role="alert">{error}</p>}
       <button className="btn-primary btn-large" disabled={!code}>Créer une partie</button>
       <a href="/">Rejoindre une partie avec un code</a>
+        <a href="/demo">Voir la démo</a>
     </form></GateScene>
   );
 }

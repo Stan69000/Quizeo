@@ -204,7 +204,7 @@ function App() {
           />
         )}
         {currentScreen === 'demo' && (
-          <DemoScreen joinUrl={joinUrl} pin={roomPhase === 'error' ? '' : game.state.pin} players={online} onExit={() => setCurrentScreen('home')} />
+          <DemoScreen players={online} onExit={() => setCurrentScreen('home')} />
         )}
         {currentScreen === 'party' && (
           <PartyScreen game={game} joinUrl={joinUrl} onEvening={() => setCurrentScreen('evening')} onHome={() => setCurrentScreen('home')} />

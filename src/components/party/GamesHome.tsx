@@ -66,7 +66,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
       <header className="pg-head">
         <div className="pg-brand">
           <span className="pg-logo">Quizeo</span>
-          <h1>On joue à quoi ce soir ?</h1>
+          <h1>On joue à quoi ?</h1>
         </div>
         <div className="qz-topbar-actions">
           <button className="qz-reports-btn" onClick={onDemo} title="Un aperçu des jeux, joué par des robots">Démo</button>
@@ -92,7 +92,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
               {!mood && <div className="pg-tile pg-tile--surprise">
                 <span className="pg-tile-name">On ne choisit pas</span>
                 <span>Trois jeux à la suite{players.length < 2 && ', dès 2 joueurs'}</span>
-                <button className="pg-btn" onClick={onSurprise} disabled={players.length < 2 || bots === players.length}>Soirée surprise</button>
+                <button className="pg-btn" onClick={onSurprise} disabled={players.length < 2 || bots === players.length}>Trio surprise</button>
               </div>}
               {GAME_IDS.filter((id) => !mood || GAMES[id].mood === mood).map((id) => (
                 <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
@@ -107,16 +107,16 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
         </main>
 
         <aside className="pg-room" aria-label="La salle">
-          <h2>Un seul code pour toute la soirée</h2>
+          <h2>Un seul code pour toute la partie</h2>
           {lost ? (
             <>
-              <p role="alert">{state.error === 'AUTH_REQUIRED' ? 'Ta connexion a expiré. Recharge la page.' : state.error === 'SERVER_FULL' ? 'Trop de soirées en cours. Réessaie plus tard.' : 'La salle s’est fermée.'}</p>
+              <p role="alert">{state.error === 'AUTH_REQUIRED' ? 'Ta connexion a expiré. Recharge la page.' : state.error === 'SERVER_FULL' ? 'Trop de parties en cours. Réessaie plus tard.' : 'La salle s’est fermée.'}</p>
               <button className="pg-btn" onClick={onNewEvening}>Ouvrir une nouvelle salle</button>
             </>
           ) : !state.pin ? <p role="status">On ouvre la salle…</p> : (
             <>
               <div className="pg-code">
-                <QrCode text={`${joinUrl}/?pin=${state.pin}`} label="QR code pour rejoindre la soirée" />
+                <QrCode text={`${joinUrl}/?pin=${state.pin}`} label="QR code pour rejoindre la partie" />
                 <p>Code<strong className="pg-pin">{state.pin}</strong></p>
               </div>
               <p>{state.reconnecting ? 'Connexion perdue, on revient…' : joinUrl.replace(/^https?:\/\//, '')}</p>
@@ -132,7 +132,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
               </ul>
               {bots < MAX_BOTS && <button className="pg-line-btn" onClick={() => game.send({ type: 'add_bot' })} title="Un joueur fictif, pour compléter la salle">Ajouter un robot</button>}
               {bots > 0 && <p>Les robots jouent aux jeux marqués « Avec robots ».</p>}
-              {state.evening.games.length > 0 && <button className="pg-line-btn" onClick={onEvening}>Classement de la soirée</button>}
+              {state.evening.games.length > 0 && <button className="pg-line-btn" onClick={onEvening}>Classement général</button>}
             </>
           )}
         </aside>

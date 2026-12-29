@@ -37,17 +37,18 @@
 
     /* ── Join screen ──────────────────────────────────────────────────────── */
     #screen-join {
-      justify-content: center;
+      justify-content: safe center;
       align-items: center;
-      gap: 24px;
+      gap: 16px;
+      overflow-y: auto;
     }
+    #screen-join > * { flex-shrink: 0; }
 
     .join-logo {
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 8px;
-      margin-bottom: 8px;
     }
 
     .join-card {
@@ -55,10 +56,10 @@
       max-width: 360px;
       background: var(--surface);
       border-radius: 24px;
-      padding: 28px 24px;
+      padding: 20px 24px 12px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 12px;
     }
 
     .join-label {
@@ -348,6 +349,9 @@
 
     #app { position: relative; z-index: 1; }
     .join-label { display: block; }
+    .invite { max-width: 360px; text-align: center; font-size: 15px; font-weight: 700; line-height: 1.4; }
+    .invite strong { display: block; font: 600 20px var(--display); color: var(--yellow); }
+    .invite .small-btn { display: inline-flex; align-items: center; justify-content: center; margin-top: 8px; text-decoration: none; }
     .host-link { margin-top: 24px; padding: 12px; color: var(--text2); font-size: 15px; }
     .option-btn { overflow-wrap: anywhere; flex-shrink: 0; }
     .option-btn.hidden-by-joker { visibility: hidden; }
@@ -547,7 +551,7 @@
     </div>
     <div class="join-card">
       <div>
-        <label class="join-label" for="input-pin">Code de la soirée</label>
+        <label class="join-label" for="input-pin">Code de la partie</label>
         <input id="input-pin" class="join-input pin-input" type="tel"
                inputmode="numeric" maxlength="6" placeholder="000000"
                autocomplete="off" />
@@ -562,6 +566,11 @@
       <label class="keep-row"><input id="input-keep" type="checkbox" /> <span>Garder ma progression d'une partie à l'autre</span></label>
       <button id="btn-join" class="btn-primary party-btn" disabled>Rejoindre</button>
       <div id="join-error" class="join-error" aria-live="polite"></div>
+    </div>
+    <div class="invite" id="invite">
+      <strong>Sur invitation uniquement</strong>
+      L’organisateur te donne le code.<br />
+      <a class="small-btn" href="/demo">Voir la démo</a>
     </div>
     <a class="host-link" id="profile-link" href="/profil" hidden>Voir ma progression</a>
   </div>

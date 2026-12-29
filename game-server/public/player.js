@@ -770,6 +770,8 @@ function showWait(title, sub) {
 const linkedPin = new URLSearchParams(location.search).get('pin');
 if (/^\d{6}$/.test(linkedPin || '')) {
   inputPin.value = linkedPin;
+  // Whoever scanned the code is invited.
+  document.getElementById('invite').hidden = true;
 }
 offerNames();
 if (inputPin.value) loadGuests();

@@ -8,7 +8,9 @@ The interface is in French; code and documentation are in English.
 
 ## The games
 
-One code lasts the whole evening: phones follow from one game to the next, and each game counts towards the ranking of the evening.
+One code for as many games as you like: phones follow from one game to the next, and each game counts towards the overall ranking.
+
+Playing is by invitation: a host signs in on `/hote` and shares the code. Anybody can watch the demo on `/demo`, where robots play.
 
 | Game | In short | Players |
 | --- | --- | --- |

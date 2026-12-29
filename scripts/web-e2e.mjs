@@ -26,7 +26,7 @@ const filter = new RegExp(process.argv[2] ?? '');
 
 const dataDir = () => mkdtempSync(join(tmpdir(), 'quizeo-e2e-'));
 const server = spawn(process.execPath, ['game-server/server.js'], {
-  env: { ...process.env, PORT: String(PORT), HOST_CODE: CODE, TRUST_PROXY: '', PUBLIC_URL: '', DATA_DIR: dataDir() },
+  env: { ...process.env, PORT: String(PORT), HOST_CODE: CODE, TRUST_PROXY: '1', PUBLIC_URL: '', DATA_DIR: dataDir() },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 await new Promise((resolve, reject) => {
@@ -152,7 +152,7 @@ scenario('access: host code', async () => {
   await page.getByText('Code incorrect.').waitFor();
   await page.fill('#host-code', CODE);
   await page.getByRole('button', { name: 'Créer une partie' }).click();
-  await page.getByText('On joue à quoi ce soir ?').waitFor();
+  await page.getByText('On joue à quoi ?').waitFor();
   if (process.env.SHOTS) await sleep(1500);
   await shot(page, 'home');
   return page;
@@ -204,7 +204,7 @@ scenario('access: Authentik opens the host page', () => withSso({ groups: ['quiz
   assert.equal((await api.get(`${base}/api/search?q=disney`)).status(), 401);
   assert.equal(await page.locator('#host-code').count(), 0);
   await signIn(page);
-  await page.getByText('On joue à quoi ce soir ?').waitFor();
+  await page.getByText('On joue à quoi ?').waitFor();
   assert.equal(provider.asked.get('code_challenge_method'), 'S256');
   assert.ok(provider.exchanged.get('code_verifier'));
   assert.equal((await api.get(`${base}/api/search?q=`)).status(), 200);
@@ -230,7 +230,7 @@ scenario('access: Authentik, forged return and backup code', () => withSso({ gro
   await page.goto(`${base}/hote?secours=1`);
   await page.fill('#host-code', CODE);
   await page.getByRole('button', { name: 'Créer une partie' }).click();
-  await page.getByText('On joue à quoi ce soir ?').waitFor();
+  await page.getByText('On joue à quoi ?').waitFor();
 }));
 
 for (const [target, answer] of [
@@ -1330,8 +1330,8 @@ scenario('evening: Le Bluff, Qui de nous ? and a blind test with one code', asyn
   await host.getByText('Lancer pour 6 joueurs').click();
   await playBluff(host, phones, 4, true);
   await shot(host, 'bluff-final');
-  await host.getByText('Classement de la soirée').click();
-  await host.getByText('Ana mène la soirée').waitFor();
+  await host.getByText('Classement général').click();
+  await host.getByText('Ana mène la partie').waitFor();
   assert.match(norm(await host.locator('.pg-board tbody tr').first().innerText()), /Ana 10 10$/);
   await phones[0].locator('#screen-lobby .evening', { hasText: '10 points' }).waitFor();
   await shot(host, 'evening-one');
@@ -1346,7 +1346,7 @@ scenario('evening: Le Bluff, Qui de nous ? and a blind test with one code', asyn
   await host.getByRole('button', { name: '6', exact: true }).click();
   await host.getByText('Lancer pour 5 joueurs').click();
   await playWho(host, phones.slice(0, 5), 6, true);
-  await host.getByText('Classement de la soirée').click();
+  await host.getByText('Classement général').click();
   await host.locator('.pg-board tbody tr', { hasText: 'Lou' }).waitFor();
   await phones[5].context().setOffline(false);
   await on(phones[5], 'lobby');
@@ -1367,7 +1367,7 @@ scenario('evening: Le Bluff, Qui de nous ? and a blind test with one code', asyn
   await Promise.all(phones.map((p, i) => answer(p, track.title, i === 1)));
   await host.locator('.net-leaderboard').waitFor();
   await host.getByText('Arrêter là').click();
-  await host.getByText('Classement de la soirée').click();
+  await host.getByText('Classement général').click();
   await host.locator('.pg-board thead', { hasText: 'Blind test' }).waitFor();
   await sleep(500);
   for (const [name, width, height] of [['desktop', 1440, 900], ['tv', 1920, 1080], ['small', 1024, 740], ['phone', 375, 812]]) {
@@ -1376,10 +1376,10 @@ scenario('evening: Le Bluff, Qui de nous ? and a blind test with one code', asyn
     await shot(host, `evening-${name}`);
   }
   await host.setViewportSize({ width: 1440, height: 900 });
-  await host.getByText('Finir la soirée').click();
-  await host.getByText(/gagne(nt)? la soirée !/).waitFor();
+  await host.getByText('Finir la partie').click();
+  await host.getByText(/gagne(nt)? la partie !/).waitFor();
   await shot(host, 'evening-end');
-  await host.getByRole('button', { name: 'Nouvelle soirée' }).click();
+  await host.getByRole('button', { name: 'Nouvelle partie' }).click();
   await host.waitForFunction((old) => { const p = document.querySelector('.pg-pin')?.textContent; return p && p !== old; }, pin);
   await phones[0].getByText('Partie terminée').waitFor();
   for (const p of phones) host.problems.push(...p.problems);
@@ -1388,7 +1388,7 @@ scenario('evening: Le Bluff, Qui de nous ? and a blind test with one code', asyn
 
 scenario('evening: surprise, games follow one another', async () => {
   const { host, phones } = await party(['Ana', 'Bob', 'Zoé']);
-  await host.getByText('Soirée surprise').click();
+  await host.getByText('Trio surprise').click();
   const played = [];
   for (let i = 0; i < 3; i++) {
     const kind = await (await host.waitForFunction(() => (/pg-(bluff|who|draw|number|photo|together|chain|world(?!-)|band(?!-)|sync|spy|dial|taboo|mime|list|wolf|lie|bomb|race|steal|crazy|lynx|spark|monster|tale|sport)(?= |$)/.exec(document.querySelector('.pg-screen')?.className)?.[1] ?? (document.querySelector('.net-game') ? 'blind' : null)), null, { timeout: 45_000 })).jsonValue();
@@ -1409,7 +1409,7 @@ scenario('evening: surprise, games follow one another', async () => {
       while (!/suivant|Terminer|podium|On continue/.test(await skip.innerText())) { await skip.click(); await sleep(400); }
       await host.getByText('Arrêter là').click();
     }
-    await host.getByText('Classement de la soirée').click();
+    await host.getByText('Classement général').click();
     if (i < 2) await host.getByText('Enchaîner').click();
   }
   assert.equal(new Set(played).size, 3, played.join());
@@ -1774,7 +1774,7 @@ async function openWithRobots(host, ana, id, rounds) {
   await host.getByText('Lancer pour 3 joueurs').click();
   await ana.getByText('Je suis prêt').tap();
 }
-const otherGame = async (host) => { await host.getByText('Arrêter là').click(); await host.getByText('Classement de la soirée').click(); await host.getByText('Autre jeu').click(); };
+const otherGame = async (host) => { await host.getByText('Arrêter là').click(); await host.getByText('Classement général').click(); await host.getByText('Autre jeu').click(); };
 
 scenario('robots: they fill the room, answer and vote', async () => {
   const { host, ana } = await withRobots();
@@ -1800,7 +1800,7 @@ scenario('robots: they fill the room, answer and vote', async () => {
   await ana.locator('.option-btn').first().tap();
   await host.getByRole('button', { name: 'Question suivante' }).waitFor();
   await host.getByText('Arrêter là').click();
-  await host.getByText('Classement de la soirée').click();
+  await host.getByText('Classement général').click();
   assert.equal(await host.locator('.pg-board tbody tr').count(), 3);
   await host.getByText('Autre jeu').click();
   for (const name of ['Robot Zip', 'Robot Pixel']) await host.getByRole('button', { name: `Retirer ${name}` }).click();
@@ -2803,7 +2803,7 @@ scenario('evening: La patate chaude', async () => {
 scenario('duo: who, chain, draw, dial, taboo and mime for two', async () => {
   const { host, phones } = await party(['Ana', 'Bob']);
   const [ana, bob] = phones;
-  const again = async () => { await host.getByText('Classement de la soirée').click(); await host.getByText('Autre jeu').click(); };
+  const again = async () => { await host.getByText('Classement général').click(); await host.getByText('Autre jeu').click(); };
   await openGame(host, [], 'who', 6);
   await host.getByText('Lancer pour 2 joueurs').click();
   await host.getByText('vous gagnez ensemble').waitFor();
@@ -2902,9 +2902,10 @@ scenario('evening: number of players, latecomer, kicked, screens of every size',
 const inDemo = (host, scene, open = false) => host.locator(`.pg-demo[data-scene="${scene}"]${open ? '[data-open="true"]' : ''}`).waitFor({ timeout: 20_000 });
 
 scenario('demo: the whole show, then it starts again', async () => {
-  const { host, pin } = await party([]);
+  const { host } = await party([]);
   await host.getByRole('button', { name: 'Démo', exact: true }).click();
   await inDemo(host, 'title');
+  await host.getByText('un téléphone ou une tablette chacun').waitFor();
   await sleep(1500);
   await everySize(host, 'demo-title');
   // How far into each game the picture is taken.
@@ -2913,7 +2914,7 @@ scenario('demo: the whole show, then it starts again', async () => {
     await sleep(1300);
     await shot(host, `demo-card-${id}`);
     await inDemo(host, id, true);
-    assert.equal(await host.locator('.pg-controls').count(), 0);
+    assert.equal(await host.locator('.pg-controls, .pg-demo .qr-code, .pg-demo .pg-pin').count(), 0, 'neither controls nor code');
     if (id === 'race') await sleep(500).then(() => shot(host, 'demo-race-start'));
     await sleep(wait);
     if (id === 'tale') await host.locator('.pg-idea').waitFor();
@@ -2925,12 +2926,89 @@ scenario('demo: the whole show, then it starts again', async () => {
   await sleep(4500);
   await everySize(host, 'demo-also');
   await inDemo(host, 'join');
-  await host.getByText('28 jeux, un seul code').waitFor();
+  await host.getByText('28 jeux, à chacun son écran').waitFor();
   await sleep(1500);
   await everySize(host, 'demo-join');
-  assert.equal((await host.locator('.pg-demo .pg-pin').innerText()).trim(), pin, 'the code of the real room');
   await inDemo(host, 'title');
   await inDemo(host, 'race', true);
+  return host;
+});
+
+/** Nobody scrolls a demo: whatever is in a scene is in sight. */
+const nothingCut = async (page, label) => {
+  const cut = await page.evaluate(() => {
+    const stage = document.querySelector('.pg-stage, .pg-demo-card');
+    if (!stage) return null;
+    const box = stage.getBoundingClientRect();
+    const tools = document.querySelector('.pg-demo-tools')?.getBoundingClientRect();
+    const under = (b) => innerWidth < 760 && tools && b.top < tools.bottom && b.right > tools.left;
+    const foot = document.querySelector('.pg-demo-foot');
+    if (foot && foot.scrollWidth > foot.clientWidth + 1) return ['the footer'];
+    return [...stage.children].map((e) => ({ what: e.className?.baseVal ?? (e.className || e.tagName), box: e.getBoundingClientRect() }))
+      .filter((e) => e.box.height && (under(e.box) || e.box.top < box.top - 1 || e.box.bottom > box.bottom + 1 || e.box.left < -1 || e.box.right > innerWidth + 1)).map((e) => e.what);
+  });
+  assert.ok(!cut?.length, `${label}: cut ${cut}`);
+};
+
+for (const [name, width, height] of [['phone', 393, 663], ['small phone', 320, 568], ['phone lying', 844, 340], ['tablet', 820, 1080]]) {
+  scenario(`demo: open to everybody, nothing cut, ${name}`, async () => {
+    const page = await newPage({ viewport: { width, height }, hasTouch: true });
+    const label = name.replace(' ', '-');
+    await page.goto(BASE);
+    await page.getByText('Sur invitation uniquement').waitFor();
+    await shot(page, `public-${label}`);
+    if (name === 'phone') assert.ok(await page.locator('#screen-join').evaluate((e) => e.scrollHeight <= e.clientHeight + 1), 'the public page fits a phone');
+    await page.getByRole('link', { name: 'Voir la démo' }).click();
+    for (const [id, wait] of [['title', 1500], ['race', 5500], ['tale', 7000], ['world', 5000], ['steal', 5000], ['sport', 2500], ['monster', 3000], ['spark', 4000], ['lynx', 2000], ['world-space', 5000], ['also', 4500], ['join', 1500]]) {
+      const game = !['title', 'also', 'join'].includes(id);
+      await inDemo(page, id);
+      if (game) {
+        await sleep(1300);
+        await nothingCut(page, `card ${id}`);
+        await inDemo(page, id, true);
+      }
+      await sleep(wait);
+      await shot(page, `public-${label}-${id}`);
+      await nothingCut(page, id);
+      assert.equal(await page.locator('.pg-demo .qr-code, .pg-demo .pg-pin').count(), 0);
+    }
+    await page.getByRole('link', { name: 'J’ai un code' }).waitFor();
+    await page.getByRole('button', { name: 'Revoir la démo' }).click();
+    await inDemo(page, 'race', true);
+    await page.getByRole('button', { name: 'Arrêter la démo' }).click();
+    await page.locator('#input-pin').waitFor();
+    return page;
+  });
+}
+
+scenario('access: a visitor can open a demo and nothing else', async () => {
+  const page = await newPage();
+  const invited = await newPage();
+  await invited.goto(`${BASE}/?pin=123456`);
+  assert.equal(await invited.locator('#invite').isVisible(), false, 'whoever has the code is invited');
+  const open = (query) => new Promise((resolve) => {
+    const ws = new Socket(`ws://127.0.0.1:${PORT}/ws?role=host&${query}`, { headers: { 'X-Forwarded-For': '203.0.113.7' } }); // An address of its own: it uses up what one may open.
+    ws.got = [];
+    ws.on('message', (data) => { ws.got.push(JSON.parse(data)); resolve(ws); });
+  });
+  const { host, pin } = await party([]);
+  assert.equal((await open('demo=1')).got[0].code, 'AUTH_REQUIRED');
+  assert.equal((await open(`demo=public&pin=${pin}&token=x`)).got[0].code, 'ROOM_NOT_FOUND');
+  const demo = await open('demo=public');
+  assert.equal(demo.got[0].type, 'room_created');
+  const say = (msg) => demo.send(JSON.stringify(msg));
+  say({ type: 'add_bot' });
+  say({ type: 'add_bot' });
+  say({ type: 'start_game', total_rounds: 5, theme: 'x' });
+  await sleep(300);
+  assert.ok(!demo.got.some((m) => /round|waiting/.test(m.type)), 'no blind test in a demo');
+  const guest = await phone(demo.got[0].pin, 'Ana').catch(() => null);
+  if (guest) assert.equal(await guest.locator('#screen-lobby.active').count(), 0, 'nobody enters a demo');
+  demo.close();
+  const codes = [];
+  for (let i = 0; i < 12; i++) { const ws = await open('demo=public'); codes.push(ws.got[0].code); ws.send(JSON.stringify({ type: 'close_room' })); }
+  assert.ok(codes.includes('RATE_LIMITED'));
+  host.problems.push(...page.problems);
   return host;
 });
 

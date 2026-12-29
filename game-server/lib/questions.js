@@ -30,7 +30,8 @@ function createDecks(dir) {
   const store = createStore(dir, 'questions', { seen: {} });
   const seenAt = (q) => store.data.seen[q.id] ?? 0;
 
-  return function draw(kind, asked, keep = () => true) {
+  /** Without `remember`, the question still counts as never asked. */
+  return function draw(kind, asked, keep = () => true, remember = true) {
     const all = QUESTIONS[kind].filter(keep);
     const unasked = all.filter((q) => !asked.has(q.id));
     // A long game can use up its deck: then it starts again.
@@ -38,6 +39,7 @@ function createDecks(dir) {
     const fresh = left.filter((q) => !seenAt(q));
     const pool = fresh.length ? fresh : left.sort((a, b) => seenAt(a) - seenAt(b)).slice(0, Math.ceil(left.length / 4));
     const question = pool[crypto.randomInt(pool.length)];
+    if (!remember) return question;
     store.data.seen[question.id] = Date.now();
     store.save().catch((err) => console.error(`[quizeo] questions: ${err.message}`));
     return question;

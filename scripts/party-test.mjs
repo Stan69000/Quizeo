@@ -653,7 +653,8 @@ for (let round = 1; round <= 10; round++) {
       assert.equal(game.stage, 'reveal');
       assert.ok(a.view.gain >= 990 && Math.abs(b.view.gain - 500) <= 10 && Math.abs(c.view.gain - 500) <= 10);
     } else {
-      say(0, 'party_reps', { n: 10, caught: 0 });
+      // Fewer than the pace allows during the shortest green light.
+      say(0, 'party_reps', { n: 5, caught: 0 });
       say(1, 'party_reps', { n: 9999, caught: 0 });
       say(1, 'party_reps', { n: 3, caught: 0 });
       assert.ok(room.host.at(-1).at < 160, 'nobody goes that fast');

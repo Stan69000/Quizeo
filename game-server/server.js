@@ -3,6 +3,7 @@
  *
  *   /        phone page: join a game with a PIN
  *   /hote    host app (the React build), protected by HOST_CODE
+ *   /demo    robots playing a few games, for anybody (the React build)
  *   /animateur  controls for the host's phone, opened by QR code
  *   /score   score shared by QR code, /profil progress of one player
  *   /auth/*  sign-in with Authentik, when configured
@@ -34,7 +35,7 @@ const { createProfiles } = require('./lib/profiles');
 const { createOidc, LoginError } = require('./lib/oidc');
 const { createDecks } = require('./lib/questions');
 const { createReports } = require('./lib/reports');
-const { connectHost, guestNames, connectPlayer, connectRemote, reject, MAX_PLAYERS, roomCount, onReport, onGameOver, onDraw } = require('./lib/rooms');
+const { connectHost, guestNames, connectPlayer, connectRemote, connectVisitor, reject, MAX_PLAYERS, roomCount, onReport, onGameOver, onDraw } = require('./lib/rooms');
 
 const PORT = Number(process.env.PORT) || 3010;
 const HOST_CODE = process.env.HOST_CODE || '';
@@ -298,7 +299,7 @@ const server = http.createServer((req, res) => {
   if (pathname === '/profil') return serveFile(res, PLAYER_DIR, 'profil.html');
   if (pathname === '/animateur') return serveFile(res, PLAYER_DIR, 'animateur.html');
   if (pathname === '/score') return serveFile(res, PLAYER_DIR, 'score.html');
-  if (pathname === '/hote' || pathname === '/hote/') return serveFile(res, HOST_DIR, 'index.html');
+  if (['/hote', '/hote/', '/demo', '/demo/'].includes(pathname)) return serveFile(res, HOST_DIR, 'index.html');
   if (pathname.startsWith('/assets/')) return serveFile(res, HOST_DIR, pathname.slice(1));
   return serveFile(res, PLAYER_DIR, pathname.slice(1));
 });
@@ -315,7 +316,8 @@ wss.on('connection', (ws, req) => {
   let params;
   try { params = new URL(req.url, 'http://localhost').searchParams; } catch { ws.close(); return; }
   if (params.get('role') === 'host') {
-    if (auth.isHost(req)) connectHost(ws, params);
+    if (params.get('demo') === 'public') connectVisitor(ws, params, clientIp(req));
+    else if (auth.isHost(req)) connectHost(ws, params);
     else reject(ws, 'AUTH_REQUIRED');
   } else if (params.get('role') === 'remote') {
     connectRemote(ws, params, clientIp(req));
