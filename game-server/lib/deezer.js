@@ -34,6 +34,15 @@ const searches = new TtlCache(HOUR);
 // Signed preview URLs expire after about 15 minutes.
 const previews = new TtlCache(5 * 60 * 1000);
 
+/**
+ * « Top France »: a search returns charts full of rap, so these playlists of French pop, kept up to date by Deezer, answer instead.
+ * They still hold a few rap tracks, which are left out.
+ */
+const PICKED = { 'top france hits': [13244128743, 788022051, 1295010615] };
+const NO_RAP = new Set(Object.values(PICKED).flat().map(String));
+const RAP = /\b(jungeli|soprano|gims|ridsa|black m|bigflo|disiz|mc solaar|grand corps malade|carbonne|dadju|jul|ninho|booba|damso|gazo|tiakola|plk|sch|naps|soolking|franglish|kaaris|orelsan|nekfeu|lomepal|vald|pnl|rohff|la fouine|lacrim|alonzo|heuss|koba|niska|maes|werenoi|hamza|leto|keblack|mauvais djo|youssoupha|oxmo puccino|kery james|iam)\b/i;
+const isRap = (t) => t.explicit_lyrics || RAP.test(`${t.artist.name} ${t.title}`);
+
 let nextSlot = 0;
 async function deezer(path) {
   const now = Date.now();
@@ -59,7 +68,7 @@ function getPlaylist(id) {
     }
     const seen = new Set();
     return data
-      .filter((t) => t.preview && !seen.has(t.id) && seen.add(t.id))
+      .filter((t) => t.preview && !seen.has(t.id) && seen.add(t.id) && !(NO_RAP.has(String(id)) && isRap(t)))
       .map((t) => ({
         id: String(t.id),
         title: t.title,
@@ -77,8 +86,10 @@ function getPlaylist(id) {
 function searchPlaylists(query) {
   const q = query.trim().toLowerCase();
   return searches.get(q, async () => {
-    const body = await deezer(`/search/playlist?limit=24&q=${encodeURIComponent(q)}`);
-    const candidates = (body.data || []).filter((p) => p.nb_tracks >= 5).slice(0, PROBED_RESULTS);
+    const found = PICKED[q]
+      ? await Promise.all(PICKED[q].map((id) => deezer(`/playlist/${id}?limit=1`)))
+      : (await deezer(`/search/playlist?limit=24&q=${encodeURIComponent(q)}`)).data;
+    const candidates = (found || []).filter((p) => p.nb_tracks >= 5).slice(0, PROBED_RESULTS);
     const probed = await Promise.all(candidates.map(async (p) => {
       const tracks = await getPlaylist(p.id).catch(() => []);
       return {
