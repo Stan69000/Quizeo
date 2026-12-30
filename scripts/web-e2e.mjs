@@ -363,19 +363,19 @@ scenario('home: a few clicks open a game, on a surprise or on a theme', async ()
   return page;
 });
 
-scenario('playlists: no rap in Top France', async () => {
+for (const [tile, query] of [['Top France', 'top france hits'], ['Années 2000', 'hits 2000 2010']]) scenario(`playlists: no rap in ${tile}`, async () => {
   const page = await hostPage();
   const get = async (path) => (await page.context().request.get(`${BASE}${path}`)).json();
-  const found = await get('/api/search?q=top%20france%20hits');
+  const found = await get(`/api/search?q=${encodeURIComponent(query)}`);
   assert.equal(found.length, 3);
   for (const p of found) {
     const tracks = await get(`/api/playlist?id=${p.id}`);
     assert.ok(tracks.length >= 30, `${p.title}: ${tracks.length}`);
-    const rap = tracks.filter((t) => /jungeli|soprano|gims|jul$|ninho|booba|solaar|ridsa/i.test(`${t.artist} ${t.title}`));
+    const rap = tracks.filter((t) => /jungeli|soprano|gims|jul$|ninho|booba|solaar|ridsa|diam's|k-maro|eminem|50 cent|flo rida|jay.z|outkast|rohff|nelly(?! furtado)/i.test(`${t.artist} ${t.title}`));
     assert.deepEqual(rap.map((t) => t.title), []);
     console.log(`      ${p.title}: ${tracks.length} songs`);
   }
-  await loadPlaylist(page, 'Top France');
+  await loadPlaylist(page, tile);
   return page;
 });
 
