@@ -40,6 +40,7 @@ function showScreen(id) {
   clearTimeout(state.revealTimer);
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('screen-' + id).classList.add('active');
+  if (id !== 'party') letSleep();
 }
 
 // ── DOM helpers ─────────────────────────────────────────────────────────────
@@ -60,6 +61,12 @@ function el(tag, className, text) {
 function initials(name) {
   return name.slice(0, 2).toUpperCase();
 }
+
+// ── The host's own seat ─────────────────────────────────────────────────────
+
+/** Without a big screen, the host plays in a frame of the host page, which gives the first name: /?pin=123456#siege=Ana */
+const seat = window.parent !== window && location.hash.startsWith('#siege=') ? decodeURIComponent(location.hash.slice('#siege='.length)) : '';
+const tellHost = (problem) => { if (seat) window.parent.postMessage({ quizeoSeat: problem }, location.origin); };
 
 // ── Join ────────────────────────────────────────────────────────────────────
 
@@ -227,6 +234,13 @@ function handleMessage(msg) {
       renderPlayers(msg.players);
       syncScore(msg.players);
       renderTeamPicker(msg);
+      boardScores(msg);
+      break;
+    case 'party_board':
+      showBoard(msg.board);
+      break;
+    case 'reaction':
+      floatReaction(msg);
       break;
     case 'party':
       state.ended = false;
@@ -277,6 +291,7 @@ function handleMessage(msg) {
     case 'kicked':
       state.over = true;
       saveToken(null);
+      tellHost('kicked');
       showWait('Tu as été exclu', "L'hôte t'a retiré de la partie.");
       break;
     case 'room_closed':
@@ -316,6 +331,9 @@ function handleServerError(code) {
     INVALID_NAME:   'Prénom invalide.',
   };
   if (code === 'REMOVED' || code === 'ROOM_NOT_FOUND') saveToken(null);
+  // Put aside while its phone was asleep: nothing to ask, the same person comes back.
+  if (seat && code === 'REMOVED') { connect(); return; }
+  tellHost(msgs[code] || 'Erreur : ' + code);
   setError(msgs[code] || 'Erreur : ' + code);
   showScreen('join');
 }
@@ -776,4 +794,9 @@ if (/^\d{6}$/.test(linkedPin || '')) {
   document.getElementById('see-demo').hidden = true;
 }
 offerNames();
-if (inputPin.value) loadGuests();
+if (seat) {
+  document.getElementById('join-error').textContent = '';
+  inputName.value = seat;
+  showWait('Connexion…');
+  joinRoom();
+} else if (inputPin.value) loadGuests();

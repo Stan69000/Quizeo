@@ -10,6 +10,8 @@ import './party.css';
 import { useConfig } from './hooks/useConfig';
 import { useTheme } from './hooks/useTheme';
 import { useNetworkGame } from './hooks/useNetworkGame';
+import { useSeat } from './hooks/useSeat';
+import { SeatFrame } from './components/party/SeatFrame';
 import { SetupScreen } from './components/SetupScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { GamesHome } from './components/party/GamesHome';
@@ -37,6 +39,13 @@ type Screen = 'setup' | 'home' | 'main' | 'quiz' | 'cinema' | 'reports' | 'playe
 /** On the web, one room lasts the whole evening, whatever the games. */
 const ROOM_URL = isWeb ? `${window.location.origin}/ws` : null;
 
+
+/** With or without a big screen, as last time. The first time, whoever opens the page on a phone has none. */
+const PHONES_KEY = 'quizeo-phones';
+const withoutScreen = () => {
+  try { const saved = localStorage.getItem(PHONES_KEY); if (saved) return saved === 'on'; } catch { /* private browsing */ }
+  return window.matchMedia('(max-width: 600px)').matches;
+};
 
 let jobCounter = 0;
 
@@ -98,9 +107,23 @@ function App() {
     if (['waiting', 'countdown', 'playing', 'reveal'].includes(roomPhase)) send({ type: 'end_game' });
   }, [roomPhase, currentScreen, send]);
 
+  const seat = useSeat(send);
+  const [phones, setPhones] = useState(withoutScreen);
+  const choosePhones = (on: boolean) => {
+    try { localStorage.setItem(PHONES_KEY, on ? 'on' : 'off'); } catch { /* private browsing */ }
+    setPhones(on);
+    setQueue([]);
+    if (!on && seat.name) seat.leave();
+  };
+  const { pin, phones: roomPhones } = game.state;
+  useEffect(() => {
+    if (pin && phones !== roomPhones && (roomPhase === 'lobby' || roomPhase === 'final')) send({ type: 'phones', on: phones });
+  }, [pin, phones, roomPhones, roomPhase, send]);
+  const seated = phones && Boolean(seat.name && pin);
+
   const online = players.filter((p) => p.connected).length;
   const bots = players.filter((p) => p.bot).length;
-  const next = queue[0] ?? suggestNext(played, online, bots);
+  const next = queue[0] ?? suggestNext(played, online, bots, phones);
   const openBlindTest = (query: string | null, chain = false) => {
     setQuickSearch(query);
     setSurprise(query !== null);
@@ -113,7 +136,7 @@ function App() {
     else send({ type: 'start_party', game: id, rounds: defaultRounds(id) });
   };
   const startSurprise = () => {
-    const [first, ...others] = surpriseEvening(online, bots);
+    const [first, ...others] = surpriseEvening(online, bots, phones);
     setQueue(others);
     launch(first);
   };
@@ -192,6 +215,9 @@ function App() {
           <GamesHome
             game={game}
             joinUrl={joinUrl}
+            phones={phones}
+            onPhones={choosePhones}
+            seat={seat}
             onBlindTest={(query) => openBlindTest(query ?? null)}
             onParty={(id, rounds, settings) => send({ type: 'start_party', game: id, rounds, settings })}
             onSurprise={startSurprise}
@@ -206,7 +232,10 @@ function App() {
         {currentScreen === 'demo' && (
           <DemoScreen players={online} onExit={() => setCurrentScreen('home')} />
         )}
-        {currentScreen === 'party' && (
+        {isWeb && seated && (
+          <SeatFrame game={game} name={seat.name} open={currentScreen === 'party'} onEvening={() => setCurrentScreen('evening')} onHome={() => setCurrentScreen('home')} />
+        )}
+        {currentScreen === 'party' && !seated && (
           <PartyScreen game={game} joinUrl={joinUrl} onEvening={() => setCurrentScreen('evening')} onHome={() => setCurrentScreen('home')} />
         )}
         {currentScreen === 'evening' && (

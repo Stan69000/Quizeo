@@ -115,7 +115,8 @@ const SECURITY_HEADERS = {
   ...(PUBLIC_URL.startsWith('https:') && { 'Strict-Transport-Security': 'max-age=31536000' }),
 };
 
-const DEMO_HEADERS = {
+/** For the only two pages that ours may show in a frame. */
+const FRAMED_HEADERS = {
   'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
 };
 
@@ -331,13 +332,14 @@ const server = http.createServer((req, res) => {
     signIn(req, res, url);
     return;
   }
-  if (pathname === '/') return serveFile(res, PLAYER_DIR, 'index.html');
+  // Without a big screen, the host plays in a frame of the host page.
+  if (pathname === '/') return serveFile(res, PLAYER_DIR, 'index.html', FRAMED_HEADERS);
   if (pathname === '/profil') return serveFile(res, PLAYER_DIR, 'profil.html');
   if (pathname === '/animateur') return serveFile(res, PLAYER_DIR, 'animateur.html');
   if (pathname === '/score') return serveFile(res, PLAYER_DIR, 'score.html');
   if (pathname === '/hote' || pathname === '/hote/') return serveFile(res, HOST_DIR, 'index.html');
-  // The public page shows the demo in a frame. Nothing else may be framed, not even by ourselves.
-  if (pathname === '/demo' || pathname === '/demo/') return serveFile(res, HOST_DIR, 'index.html', DEMO_HEADERS);
+  // The public page shows the demo in a frame.
+  if (pathname === '/demo' || pathname === '/demo/') return serveFile(res, HOST_DIR, 'index.html', FRAMED_HEADERS);
   if (pathname.startsWith('/assets/')) return serveFile(res, HOST_DIR, pathname.slice(1));
   return serveFile(res, PLAYER_DIR, pathname.slice(1));
 });

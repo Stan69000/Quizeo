@@ -66,15 +66,16 @@ const { Chief } = require('./party/chief');
 
 /** `rounds`: number of questions, turns of each player in `draw`, games in `chain`, sceneries in `world`, tunes in `band`, levels in `sync`,
  * turns of each team in `taboo`, cards in `mime`, turns of each player in `lie`.
+ * `phones`: can be played without a big screen, each phone showing what it would have shown. Same list in src/components/party/games.tsx.
  * `min` comes from the game itself: a secret among two is no secret. `duo`: up to how many players its rules change. */
 const GAMES = {
-  bluff: { name: 'Le Bluff', min: 2, max: 12, rounds: [4, 6, 8], Game: Bluff },
-  who: { name: 'Qui de nous ?', min: 2, max: 30, duo: 2, rounds: [6, 10, 15], Game: Who },
+  bluff: { name: 'Le Bluff', phones: true, min: 2, max: 12, rounds: [4, 6, 8], Game: Bluff },
+  who: { name: 'Qui de nous ?', phones: true, min: 2, max: 30, duo: 2, rounds: [6, 10, 15], Game: Who },
   draw: { name: 'Dessine et devine', min: 2, max: 12, rounds: [1, 2, 3], Game: Draw },
-  number: { name: 'Le bon chiffre', min: 2, max: 30, rounds: [5, 8, 12], Game: RightNumber },
+  number: { name: 'Le bon chiffre', phones: true, min: 2, max: 30, rounds: [5, 8, 12], Game: RightNumber },
   photo: { name: 'Photo mystère', min: 2, max: 30, rounds: [6, 10, 15], Game: Photo },
   /** One score for all: no podium, no winner. */
-  together: { name: 'Tous ensemble', min: 2, max: 30, rounds: [5, 8, 12], Game: Together },
+  together: { name: 'Tous ensemble', phones: true, min: 2, max: 30, rounds: [5, 8, 12], Game: Together },
   /** No score at all. */
   chain: { name: 'Le téléphone dessiné', min: 2, max: 12, duo: 2, rounds: [1, 2, 3], Game: Chain },
   world: { name: 'Le grand écran vivant', min: 2, max: 20, rounds: [1, 2, 3], Game: World },
@@ -82,24 +83,24 @@ const GAMES = {
   band: { name: 'L’orchestre', min: 2, max: 12, rounds: [1, 3, 5], Game: Band },
   /** One score for all below four players, teams above. */
   sync: { name: 'Synchro', min: 2, max: 16, rounds: [3, 5, 8], Game: Sync },
-  spy: { name: 'L’imposteur', min: 3, max: 12, rounds: [2, 3, 5], Game: Spy },
-  dial: { name: 'Le curseur', min: 2, max: 16, duo: 2, rounds: [4, 6, 8], Game: Dial },
-  taboo: { name: 'Sans le dire', min: 2, max: 16, duo: 3, rounds: [2, 3, 4], Game: Taboo },
-  mime: { name: 'Dis, mot, mime', min: 2, max: 16, duo: 3, rounds: [12, 18, 24], Game: Mime },
-  list: { name: 'Le petit bac', min: 2, max: 12, rounds: [2, 3, 5], Game: List },
-  wolf: { name: 'La nuit des loups', min: 4, max: 16, rounds: [1, 2, 3], Game: Wolf },
-  lie: { name: 'Deux vrais, un faux', min: 2, max: 12, rounds: [1, 2, 3], Game: Lie },
-  bomb: { name: 'La patate chaude', min: 2, max: 16, rounds: [3, 5, 8], Game: Bomb },
+  spy: { name: 'L’imposteur', phones: true, min: 3, max: 12, rounds: [2, 3, 5], Game: Spy },
+  dial: { name: 'Le curseur', phones: true, min: 2, max: 16, duo: 2, rounds: [4, 6, 8], Game: Dial },
+  taboo: { name: 'Sans le dire', phones: true, min: 2, max: 16, duo: 3, rounds: [2, 3, 4], Game: Taboo },
+  mime: { name: 'Dis, mot, mime', phones: true, min: 2, max: 16, duo: 3, rounds: [12, 18, 24], Game: Mime },
+  list: { name: 'Le petit bac', phones: true, min: 2, max: 12, rounds: [2, 3, 5], Game: List },
+  wolf: { name: 'La nuit des loups', phones: true, min: 4, max: 16, rounds: [1, 2, 3], Game: Wolf },
+  lie: { name: 'Deux vrais, un faux', phones: true, min: 2, max: 12, rounds: [1, 2, 3], Game: Lie },
+  bomb: { name: 'La patate chaude', phones: true, min: 2, max: 16, rounds: [3, 5, 8], Game: Bomb },
   race: { name: 'La course folle', min: 2, max: 16, rounds: [1, 3, 5], Game: Race },
-  steal: { name: 'Le voleur de trésor', min: 2, max: 12, rounds: [5, 8, 12], Game: Steal },
-  crazy: { name: 'Vrai ou fou ?', min: 2, max: 30, rounds: [6, 10, 15], Game: Crazy },
+  steal: { name: 'Le voleur de trésor', phones: true, min: 2, max: 12, rounds: [5, 8, 12], Game: Steal },
+  crazy: { name: 'Vrai ou fou ?', phones: true, min: 2, max: 30, rounds: [6, 10, 15], Game: Crazy },
   lynx: { name: 'L’œil de lynx', min: 2, max: 30, rounds: [4, 6, 10], Game: Lynx },
   spark: { name: 'Le grand huit', min: 2, max: 16, rounds: [1, 3, 5], Game: Spark },
   /** No score at all. */
   monster: { name: 'Le monstre à plusieurs', min: 2, max: 12, rounds: [1, 2, 3], Game: Monster },
-  tale: { name: 'Spécial Disney', min: 2, max: 30, rounds: [6, 9, 15], Game: Tale },
+  tale: { name: 'Spécial Disney', phones: true, min: 2, max: 30, rounds: [6, 9, 15], Game: Tale },
   sport: { name: 'Défis sportifs', min: 2, max: 12, rounds: [4, 6, 8], Game: Sport },
-  chief: { name: 'Le chef d’orchestre secret', min: 4, max: 16, rounds: [2, 4, 6], Game: Chief },
+  chief: { name: 'Le chef d’orchestre secret', phones: true, min: 4, max: 16, rounds: [2, 4, 6], Game: Chief },
 };
 
 const createParty = (room, kind, rounds, draw, settings) => new GAMES[kind].Game(room, kind, GAMES[kind], rounds, draw, settings);

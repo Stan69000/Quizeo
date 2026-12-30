@@ -53,7 +53,7 @@ const QUIET: Partial<Record<PartyView['stage'], string>> = { move: 'Allez, allez
 /** Stages that begin with a sound. */
 const RINGS = ['move', 'check', 'write', 'draw', 'vote', 'clue', 'guess', 'talk', 'fill', 'night', 'dawn', 'hot', 'marks', 'run', 'choose', 'bet', 'look', 'follow'];
 
-function nextLabel({ game, stage, last, together }: PartyView): string {
+export function nextLabel({ game, stage, last, together }: PartyView): string {
   if (stage === 'intro') return 'Commencer';
   if (stage === 'reveal') return !last ? NEXT[game] ?? 'Question suivante' : together ? 'Terminer' : 'Voir le podium';
   if (game === 'dial') return 'Ne plus attendre';

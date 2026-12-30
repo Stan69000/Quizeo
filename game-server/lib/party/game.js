@@ -1,6 +1,8 @@
 /** What the party games share: rules first, a clock per stage, players who come and go, one message per screen. */
 
 const INTRO_MS = 60_000;
+/** Without a big screen, results are read on a small one, by scrolling. */
+const SMALL_SCREEN = 1.5;
 /** Before looking again whether enough phones are back. */
 const RETRY_MS = 10_000;
 
@@ -116,7 +118,7 @@ class PartyGame {
     if (this.pot) this.fillPot();
     for (const [player, { gain }] of this.entries) player.score += gain;
     this.revealed += 1;
-    this.enter('reveal', this.revealMs());
+    this.enter('reveal', this.revealMs() * (this.room.phones ? SMALL_SCREEN : 1));
     this.room.playersChanged();
   }
 
@@ -143,7 +145,7 @@ class PartyGame {
     if (this.stage === 'reveal') return;
     const asked = this.stage === 'intro' ? this.active() : this.asking();
     if (!this.paused && asked.length > 0 && asked.every((p) => this.isDone(p))) this.advance();
-    else this.showHost();
+    else this.showProgress();
   }
 
   onMessage(player, msg) {
@@ -188,10 +190,17 @@ class PartyGame {
       score: player.score,
       ready: this.ready.has(player),
       ...(this.round ? this.forPlayer(player, entry) : {}),
+      // Without a big screen, each phone shows what everybody may see too.
+      ...(this.room.phones ? { board: this.hostView() } : {}),
     };
   }
 
   showHost() { this.room.toHost('party', this.hostView()); }
+  /** Who the stage is still waiting for: nothing else has changed, so phones keep the rest of their page. */
+  showProgress() {
+    this.showHost();
+    if (this.room.phones) for (const p of this.room.players.values()) this.room.tell(p, 'party_board', { board: this.hostView() });
+  }
   showPlayer(player) { this.room.tell(player, 'party', this.playerView(player)); }
   /** The big screen comes back after a reload. */
   resumeHost() { this.showHost(); }

@@ -17,8 +17,10 @@ import { chromium } from 'playwright';
 import { WebSocket as Socket } from '../game-server/node_modules/ws/wrapper.mjs';
 import questions from '../game-server/lib/questions.js';
 import { BOT_GAMES } from '../game-server/lib/bots.js';
+import partyGames from '../game-server/lib/party.js';
 
 const { QUESTIONS } = questions;
+const { GAMES } = partyGames;
 const PORT = Number(process.env.PORT) || 3987;
 const BASE = `http://127.0.0.1:${PORT}`;
 const CODE = 'e2e-host-code';
@@ -2917,6 +2919,170 @@ scenario('evening: number of players, latecomer, kicked, screens of every size',
 
 const inDemo = (host, scene, open = false) => host.locator(`.pg-demo[data-scene="${scene}"]${open ? '[data-open="true"]' : ''}`).waitFor({ timeout: 20_000 });
 
+// ── Without a big screen ────────────────────────────────────────────────────
+
+/** The host's page on a phone, with its own seat, and the other phones. */
+async function phonesOnly(names, size = { width: 375, height: 812 }) {
+  const host = await hostPage({ viewport: size, isMobile: true, hasTouch: true });
+  await host.locator('.pg-mode button[aria-pressed="true"]', { hasText: 'Sans télé' }).waitFor();
+  const pin = (await host.locator('.pg-pin').innerText()).trim();
+  await host.fill('#pg-seat-name', names[0]);
+  await host.getByRole('button', { name: 'Je joue' }).click();
+  await host.getByText('1 joueur dans la salle').waitFor();
+  const phones = [];
+  for (const name of names.slice(1)) { phones.push(await phone(pin, name)); await on(phones.at(-1), 'lobby'); }
+  const own = host.frames().find((f) => f.url().includes('#siege='));
+  return { host, own, phones, pin, all: [own, ...phones] };
+}
+
+/** Does something sensible, whatever the page asks: the rules themselves are tested game by game. */
+const actAsPlayer = () => {
+  const box = document.getElementById('party');
+  if (!document.getElementById('screen-party').classList.contains('active')) return;
+  const inputs = [...box.querySelectorAll('input:not([type="range"]):not(:disabled)')];
+  if (inputs.length) {
+    const letter = box.querySelector('.list-letter')?.textContent ?? '';
+    inputs.forEach((input, i) => {
+      input.value = input.inputMode === 'decimal' ? String(100 + Math.floor(Math.random() * 900)) : `${letter}idée ${'abcdefgh'[Math.floor(Math.random() * 8)]}${'xyz'[i % 3]}`;
+      input.dispatchEvent(new Event('input'));
+    });
+    inputs[0].closest('form').querySelector('.party-btn:not(:disabled)')?.click();
+    return;
+  }
+  const stakes = '.three button';
+  const buttons = [...box.querySelectorAll('.party-btn, .option-btn, .talk-btn')].filter((b) => !b.disabled && !b.matches(stakes));
+  const sure = buttons.find((b) => b.matches('.party-btn'));
+  (sure ?? buttons[Math.floor(Math.random() * buttons.length)])?.click();
+};
+
+async function playOnPhones({ host, all }, id, label) {
+  await host.locator(`.pg-tile.pg-${id}`).click();
+  await host.locator('.pg-sheet .qz-cat').first().click();
+  await host.locator('.pg-sheet .pg-btn').click();
+  await host.locator('.pg-seat:not(.is-away)').waitFor();
+  const seen = new Set();
+  let still = 0;
+  let last = '';
+  for (let turn = 0; turn < 400; turn++) {
+    const now = await all[0].evaluate(() => (document.getElementById('screen-final').classList.contains('active') ? 'final' : `${partyState.stage}|${shared.board?.stage}`));
+    if (now === 'final') { assert.ok(seen.has('reveal'), `${id}: saw ${[...seen]}`); return seen; }
+    const stage = now.split('|')[1];
+    if (!seen.has(stage)) {
+      seen.add(stage);
+      await sleep(350);
+      for (const [i, page] of all.entries()) {
+        const { wide, text, rows } = await page.evaluate(() => {
+          const screen = document.querySelector('.screen.active');
+          return { wide: screen.scrollWidth > screen.clientWidth + 1, text: screen.innerText, rows: document.querySelectorAll('#party-board li').length };
+        });
+        assert.ok(!wide, `${id} ${stage}: nothing sticks out sideways`);
+        assert.doesNotMatch(text, /grand écran|undefined|NaN|\[object/, `${id} ${stage}`);
+        if (stage === 'reveal') assert.ok(rows > 0, `${id}: phone ${i} shows the results`);
+      }
+      await shot(host, `${label}-${id}-${seen.size}-${stage}`);
+      if (stage === 'reveal') await shot(host.others[0], `${label}-${id}-${seen.size}-${stage}-other`);
+    }
+    still = now === last ? still + 1 : 0;
+    last = now;
+    if (stage === 'reveal' || still > 6) { await host.locator('.pg-seat-bar button').last().click(); still = 0; }
+    else for (const page of all) await page.evaluate(actAsPlayer).catch(() => {});
+    await sleep(120);
+  }
+  assert.fail(`${id} never ends, last seen ${last}`);
+}
+
+const PHONE_GAMES = Object.keys(GAMES).filter((id) => GAMES[id].phones);
+for (let part = 0; part < 4; part++) {
+  const ids = PHONE_GAMES.filter((_, i) => i % 4 === part);
+  scenario(`phones: no big screen, part ${part + 1}, ${ids.join(' ')}`, async () => {
+    const room = await phonesOnly(['Ana', 'Bob', 'Zoé', 'Maximilien', 'Lou'], part % 2 ? { width: 320, height: 568 } : undefined);
+    room.host.others = room.phones;
+    for (const id of ids) {
+      await playOnPhones(room, id, 'phones');
+      await shot(room.host, `phones-${id}-final`);
+      await room.host.getByRole('button', { name: 'La suite' }).click();
+      await room.host.getByText('Classement général').first().waitFor();
+      await room.host.getByRole('button', { name: 'Autre jeu' }).click();
+      await room.host.locator('.pg-tiles').waitFor();
+    }
+    assert.deepEqual(room.phones.flatMap((p) => p.problems), []);
+    return room.host;
+  });
+}
+
+scenario('phones: the choice, the marks, and a host whose phone sleeps', async () => {
+  const room = await phonesOnly(['Ana', 'Bob', 'Zoé']);
+  const { host, own, phones: [bob, zoe] } = room;
+  await sleep(500);
+  await shot(host, 'phones-home');
+  assert.equal(await host.locator('button.pg-tile').count(), PHONE_GAMES.length);
+  assert.equal(await host.locator('.pg-tile.pg-blind').count(), 0);
+  await host.getByRole('button', { name: 'Avec la télé' }).click();
+  await host.getByText('2 joueurs dans la salle').waitFor();
+  assert.equal(await host.locator('button.pg-tile').count(), Object.keys(GAMES).length + 1);
+  assert.equal(await host.locator('.pg-tile .pg-where', { hasText: 'Télé ou téléphones' }).count(), PHONE_GAMES.length);
+  await shot(host, 'phones-home-tv');
+  // As before with a big screen: phones get nothing more.
+  await host.locator('.pg-tile.pg-who').click();
+  await host.locator('.pg-sheet .pg-btn').click();
+  await host.locator('.pg-screen.pg-who').waitFor();
+  await on(bob, 'party');
+  assert.equal(await bob.locator('#party-board').count(), 0);
+  await host.getByRole('button', { name: 'Arrêter là' }).click();
+  await host.getByRole('button', { name: 'Terminer' }).click();
+  await host.getByRole('button', { name: 'Sans télé' }).click();
+
+  // A first name already taken is refused, and says so.
+  await host.fill('#pg-seat-name', 'Bob');
+  await host.getByRole('button', { name: 'Je joue' }).click();
+  await host.getByText('Ce prénom est déjà pris').waitFor();
+  await host.fill('#pg-seat-name', 'Ana');
+  await host.getByRole('button', { name: 'Je joue' }).click();
+  await host.getByText('3 joueurs dans la salle').waitFor();
+
+  await host.locator('.pg-tile.pg-who').click();
+  await host.locator('.pg-sheet .pg-btn').click();
+  await host.locator('.pg-seat:not(.is-away)').waitFor();
+  const seated = host.frames().find((f) => f.url().includes('#siege=Ana'));
+  await seated.getByText('Je suis prêt').click();
+  await bob.getByText('1 sur 3 prêt').waitFor();
+  for (const p of [bob, zoe]) await p.getByText('Je suis prêt').click();
+  await bob.locator('.party-choices').waitFor();
+
+  // The host's page goes away: the others go on, and it finds its seat again.
+  await host.goto('about:blank');
+  await sleep(500);
+  for (const p of [bob, zoe]) { await p.locator('.party-choices button').first().click(); }
+  await bob.locator('#party-board .board-title', { hasText: 'Classement' }).waitFor();
+  assert.equal(await bob.getByText('Hôte déconnecté').count(), 0);
+  await host.goto(`${BASE}/hote`);
+  await host.locator('.pg-seat:not(.is-away)').waitFor();
+  await host.frameLocator('.pg-seat iframe').locator('#screen-party.active').waitFor();
+  await host.getByRole('button', { name: 'Pause' }).click();
+  await bob.getByText('Pause', { exact: true }).waitFor();
+  await host.getByRole('button', { name: 'Reprendre' }).click();
+
+  // Reactions have no big screen to fly on.
+  const reactions = bob.locator('#party-reactions button').first();
+  if (await reactions.isVisible()) { await reactions.click(); await zoe.locator('.board-reaction', { hasText: 'Bob' }).waitFor(); }
+  await host.getByRole('button', { name: 'Arrêter' }).click();
+  await host.getByRole('button', { name: 'Rejouer' }).click();
+  await bob.getByText('Je suis prêt').waitFor();
+  assert.ok(own);
+  return host;
+});
+
+scenario('phones: the rules hold on the server', async () => {
+  const { host, phones: [bob] } = await phonesOnly(['Ana', 'Bob']);
+  await host.evaluate(() => sockets[0].send(JSON.stringify({ type: 'start_party', game: 'band', rounds: 1 })));
+  await sleep(500);
+  await on(bob, 'lobby');
+  // Another site may not frame the players' page.
+  const { headers } = await host.context().request.get(`${BASE}/`).then((r) => ({ headers: r.headers() }));
+  assert.match(headers['content-security-policy'], /frame-ancestors 'self'/);
+  return host;
+});
+
 scenario('demo: the whole show, then it starts again', async () => {
   const { host } = await party([]);
   await host.getByRole('button', { name: 'Démo', exact: true }).click();
@@ -3106,7 +3272,7 @@ scenario('access: strange requests do not stop the server', async () => {
   const { request } = await import('node:http');
   const ask = (path) => new Promise((resolve, fail) => request({ port: PORT, path }, (r) => { r.resume(); resolve(r); }).on('error', fail).end());
   for (const path of ['/%00', '/a%00.js', '/%', '/..%2f..%2fserver.js', '/assets/..%2f..%2fgame-server%2fserver.js']) assert.ok((await ask(path)).statusCode >= 400, path);
-  assert.match((await ask('/')).headers['content-security-policy'], /frame-ancestors 'none'/);
+  assert.match((await ask('/')).headers['content-security-policy'], /frame-ancestors 'self'/);
   assert.match((await ask('/hote')).headers['content-security-policy'], /frame-ancestors 'none'/);
   assert.match((await ask('/demo')).headers['content-security-policy'], /frame-ancestors 'self'/);
   const socket = () => new Promise((resolve) => {

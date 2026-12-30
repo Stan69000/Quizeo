@@ -164,7 +164,7 @@ REVEAL.tale = (msg) => { const [title, lines] = REVEAL.photo(msg); return [title
 function partyReveal(msg) {
   const box = el('div', 'party-result');
   // The big screen shows the bluffs one by one: do not spoil its ending.
-  box.style.animationDelay = revealDelay(msg) + 'ms';
+  if (!msg.board) box.style.animationDelay = revealDelay(msg) + 'ms';
   const lines = [];
   let title;
   if (REVEAL[msg.game]) {
@@ -258,6 +258,9 @@ function renderParty(msg) {
   screen.dataset.light = msg.sport?.light ?? '';
   const answered = msg.game === 'together' ? msg.answer !== null : msg.game === 'number' ? msg.guess !== null : msg.stage === 'write' ? msg.bluff !== null : msg.vote !== null;
 
+  const full = msg.board ? 'Le jeu est complet : tu entreras dans le prochain.' : 'Le jeu est complet : regarde le grand écran.';
+  if (msg.board) stayAwake(); else shared.board = null;
+
   const head = el('div', 'game-header');
   head.append(el('div', 'game-round', msg.name + (msg.round ? ' · ' + msg.round + ' / ' + msg.total : '')), el('div', 'game-score-badge', points(msg.score)));
   head.lastChild.hidden = UNSCORED.includes(msg.game);
@@ -270,14 +273,14 @@ function renderParty(msg) {
     parts.push(el('h1', 'party-name', msg.name), rules);
     if (msg.duo && PARTY_DUO[msg.game]) parts.push(el('p', 'party-hint', PARTY_DUO[msg.game]));
     if (msg.playing && msg.game === 'sport') parts.push(...sportIntro(msg));
-    else if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => { if (['band', 'sync'].includes(msg.game)) wakeSound(); wsSend('party_ready'); }));
+    else if (msg.playing) parts.push(msg.ready ? el('p', 'party-note', 'C’est noté, on attend les autres') : partyButton('btn-primary party-btn', 'Je suis prêt', () => { if (['band', 'sync'].includes(msg.game) || msg.board) wakeSound(); wsSend('party_ready'); }));
   } else if (PARTS[msg.game] && msg.stage !== 'reveal') {
-    if (!msg.playing && msg.game !== 'draw') parts.push(el('h1', 'party-question', msg.name), el('p', 'party-note', 'Le jeu est complet : regarde le grand écran.'));
+    if (!msg.playing && msg.game !== 'draw') parts.push(el('h1', 'party-question', msg.name), el('p', 'party-note', full));
     else parts.push(...PARTS[msg.game](msg));
   } else {
     if (msg.stage !== 'reveal' || !PARTS[msg.game]) parts.push(el('h1', 'party-question', msg.question));
     if (msg.stage === 'reveal') parts.push(partyReveal(msg));
-    else if (!msg.playing) parts.push(el('p', 'party-note', 'Le jeu est complet : regarde le grand écran.'));
+    else if (!msg.playing) parts.push(el('p', 'party-note', full));
     else if (msg.game === 'together') parts.push(answered ? el('p', 'party-note', '« ' + msg.answer + ' » : on attend les autres') : togetherForm(msg));
     else if (msg.game === 'number') parts.push(answered ? el('p', 'party-note', 'C’est noté, on attend les autres') : numberForm(msg));
     else if (msg.stage === 'write') parts.push(answered ? el('p', 'party-note', '« ' + msg.bluff + ' » : bien joué, on attend les autres') : bluffForm(msg));
@@ -285,6 +288,7 @@ function renderParty(msg) {
       parts.push(el('p', 'party-hint', answered ? 'C’est noté, on attend les autres' : msg.game === 'who' ? 'Ton vote reste secret' : msg.game === 'photo' ? 'Une seule chance' : 'Laquelle est la vraie ?'), partyChoices(msg));
     }
   }
+  if (msg.board) parts.push(boardBox(msg.board));
   if (msg.paused) parts.splice(2, 0, el('p', 'party-note', 'Pause'));
   partyBox.replaceChildren(...parts);
   document.getElementById('party-reactions').hidden = msg.stage !== 'reveal';
@@ -292,7 +296,8 @@ function renderParty(msg) {
   if (step !== partyState.stage) {
     partyState.stage = step;
     screen.scrollTop = 0;
-    if (msg.stage === 'reveal' && msg.gain > 0) setTimeout(() => { spawnConfetti(); navigator.vibrate?.([60, 40, 60]); }, revealDelay(msg));
+    if (msg.board && msg.game === 'bomb' && msg.stage === 'reveal') boom();
+    if (msg.stage === 'reveal' && msg.gain > 0) setTimeout(() => { spawnConfetti(); navigator.vibrate?.([60, 40, 60]); }, msg.board ? 0 : revealDelay(msg));
     else navigator.vibrate?.(80);
   }
   showScreen('party');

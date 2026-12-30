@@ -39,6 +39,8 @@ const VISITOR_GRACE_MS = 5000;
 const DEMO_COMMANDS = ['add_bot', 'start_party', 'party_next', 'party_clock', 'end_game', 'new_game', 'close_room'];
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 const HOST_GRACE_MS = 60_000;
+/** Without a big screen the host's page is on a phone, which goes to sleep: the game does not need it to go on. */
+const PHONES_GRACE_MS = 15 * 60 * 1000;
 /** Long enough for a dinner between two games. */
 const FINAL_TTL_MS = 2 * 60 * 60 * 1000;
 const COUNTDOWN_SECONDS = 3;
@@ -128,6 +130,8 @@ class Room {
     this.closed = false;
     /** The host lets nobody else in. */
     this.locked = false;
+    /** No big screen: the phones show everything. */
+    this.phones = false;
     this.playersTimer = null;
     this.playersAt = 0;
     this.token = newToken();
@@ -240,7 +244,7 @@ class Room {
     const tell = () => {
       this.playersTimer = null;
       this.playersAt = Date.now();
-      this.toAll('players', { players: this.rankings(), teams: this.teams(), options: this.options, locked: this.locked });
+      this.toAll('players', { players: this.rankings(), teams: this.teams(), options: this.options, locked: this.locked, phones: this.phones });
     };
     const wait = this.playersAt + PLAYERS_SPACING_MS - Date.now();
     if (wait <= 0) tell(); else this.playersTimer = setTimeout(tell, wait);
@@ -479,7 +483,8 @@ class Room {
   startParty(kind, rounds, settings) {
     if (this.phase === 'final') this.newGame();
     if (this.phase !== 'lobby' || !Object.hasOwn(GAMES, kind)) return;
-    const { min, max, rounds: choices, name } = GAMES[kind];
+    const { min, max, rounds: choices, name, phones } = GAMES[kind];
+    if (this.phones && !phones) return;
     const count = this.connected().length;
     if (count < min || count > max || !choices.includes(rounds)) return;
     const bots = this.connected().filter((p) => p.bot).length;
@@ -522,6 +527,7 @@ class Room {
         teams: this.teams(),
         options: this.options,
         locked: this.locked,
+        phones: this.phones,
         question: this.question && this.phase !== 'waiting' ? this.roundPayload() : null,
         reveal: this.phase === 'reveal' ? this.lastReveal : null,
         remote_key: this.remoteKey,
@@ -530,7 +536,8 @@ class Room {
       send(ws, 'evening', this.eveningStandings());
       if (this.phase === 'reveal') send(ws, 'clock', this.clock());
       if (this.party && this.phase === 'party') this.party.resumeHost();
-      this.connected().forEach((p) => this.resume(p));
+      // Without a big screen, nobody was told that the host had left.
+      if (!this.phones) this.connected().forEach((p) => this.resume(p));
     } else {
       send(ws, 'room_created', { pin: this.pin, token: this.token, remote_key: this.remoteKey });
     }
@@ -539,8 +546,8 @@ class Room {
     ws.on('close', () => {
       if (this.hostWs !== ws || !rooms.has(this.pin)) return;
       this.hostWs = null;
-      this.toPlayers('host_disconnected');
-      this.hostTimer = setTimeout(() => this.destroy(), this.visitor ? VISITOR_GRACE_MS : HOST_GRACE_MS);
+      if (!this.phones) this.toPlayers('host_disconnected');
+      this.hostTimer = setTimeout(() => this.destroy(), this.visitor ? VISITOR_GRACE_MS : this.phones ? PHONES_GRACE_MS : HOST_GRACE_MS);
     });
   }
 
@@ -561,7 +568,7 @@ class Room {
         break;
       }
       case 'start_game': {
-        if (this.phase !== 'lobby') return;
+        if (this.phase !== 'lobby' || this.phones) return;
         this.dropAbsent();
         if (this.players.size === 0) { this.playersChanged(); return; }
         const total = Number(msg.total_rounds);
@@ -596,6 +603,12 @@ class Room {
         break;
       case 'lock':
         this.locked = msg.on === true;
+        this.playersChanged();
+        break;
+      case 'phones':
+        // The phones would lose, or miss, half of a game already started.
+        if (this.phase !== 'lobby' && this.phase !== 'final') return;
+        this.phones = msg.on === true;
         this.playersChanged();
         break;
       case 'add_bot': this.addBot(); break;
@@ -727,6 +740,7 @@ class Room {
       if (Date.now() - player.reactedAt < REACTION_SPACING_MS) return;
       player.reactedAt = Date.now();
       send(this.hostWs, 'reaction', { emoji: msg.emoji, name: player.name });
+      if (this.phones) this.toPlayers('reaction', { emoji: msg.emoji, name: player.name });
     }
     if (msg.type === 'report' && this.phase === 'reveal' && !player.reported && this.question.track && KINDS.includes(msg.kind)) {
       player.reported = true;
