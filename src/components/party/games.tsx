@@ -149,6 +149,12 @@ export const roundsLabel = (id: GameId) => ROUNDS_LABEL[id] ?? 'Questions';
 const LONG: GameId[] = ['draw', 'chain', 'wolf', 'lie', 'monster'];
 export const defaultRounds = (id: GameId) => GAMES[id].rounds[LONG.includes(id) ? 0 : 1];
 
+/** Games that need no big screen: the phones can show everything. Same list in game-server/lib/party.js. */
+const PHONE_GAMES: GameId[] = ['bluff', 'who', 'number', 'together', 'spy', 'dial', 'taboo', 'mime', 'list', 'wolf', 'lie', 'bomb', 'steal', 'crazy', 'tale', 'chief'];
+export const onPhones = (id: GameId) => PHONE_GAMES.includes(id);
+/** All of them, or those that can be played without a big screen. */
+export const gamesFor = (phones: boolean) => (phones ? GAME_IDS.filter(onPhones) : GAME_IDS);
+
 /** Games that made-up players can play. Same list in game-server/lib/bots.js. */
 const BOT_GAMES: GameId[] = ['blind', 'bluff', 'who', 'number', 'photo', 'world', 'race', 'steal', 'crazy', 'lynx', 'spark', 'monster', 'tale'];
 export const withBots = (id: GameId) => BOT_GAMES.includes(id);
@@ -166,12 +172,12 @@ export function missing(id: GameId, players: number, bots: number): string {
 }
 
 /** Three games: about half an hour, and room for one more. */
-export const surpriseEvening = (players: number, bots: number): GameId[] => shuffle(GAME_IDS.filter((id) => canPlay(id, players, bots))).slice(0, 3);
+export const surpriseEvening = (players: number, bots: number, phones: boolean): GameId[] => shuffle(gamesFor(phones).filter((id) => canPlay(id, players, bots))).slice(0, 3);
 
 /** The game played the least so far, and never the same twice in a row when there is a choice. */
-export function suggestNext(played: string[], players: number, bots: number): GameId {
+export function suggestNext(played: string[], players: number, bots: number, phones: boolean): GameId {
   const times = (id: GameId) => played.filter((name) => name === GAMES[id].name).length + (GAMES[id].name === played[played.length - 1] ? 100 : 0);
-  return GAME_IDS.filter((id) => canPlay(id, players, bots)).sort((a, b) => times(a) - times(b))[0] ?? 'blind';
+  return gamesFor(phones).filter((id) => canPlay(id, players, bots)).sort((a, b) => times(a) - times(b))[0] ?? (phones ? 'bluff' : 'blind');
 }
 
 const line = { fill: 'none', stroke: '#2b0a2f', strokeWidth: 5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;

@@ -351,6 +351,8 @@ export type HostOutMessage =
   | { type: 'start_party'; game: PartyGameId; rounds: number; settings?: WorldSettings }
   /** Nobody new gets in. Those who already play may still come back. */
   | { type: 'lock'; on: boolean }
+  /** No big screen: the phones show everything. */
+  | { type: 'phones'; on: boolean }
   | { type: 'add_bot' }
   | { type: 'party_next' }
   | { type: 'party_clock'; at: number }
@@ -367,9 +369,9 @@ export type HostInMessage =
   | {
       type: 'host_rejoined'; phase: NetworkPhase; round: number; total: number;
       players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions; question: NetworkQuestion | null; reveal: NetworkReveal | null;
-      remote_key: string; remote: boolean; locked: boolean;
+      remote_key: string; remote: boolean; locked: boolean; phones: boolean;
     }
-  | { type: 'players'; players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions; locked: boolean }
+  | { type: 'players'; players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions; locked: boolean; phones: boolean }
   | { type: 'reaction'; emoji: number; name: string }
   | { type: 'ready_for_round'; round: number; total: number }
   | { type: 'countdown'; n: number; round: number; total: number }

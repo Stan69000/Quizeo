@@ -1,6 +1,6 @@
 # Quizeo
 
-Nineteen party games on a big screen, with everybody's phone as the controller. No app to install and no account: scan a QR code, type a first name, play.
+Twenty-eight party games on a big screen, with everybody's phone as the controller. Sixteen of them can also be played on the phones alone. No app to install and no account: scan a QR code, type a first name, play.
 
 The repository also holds the desktop app Quizeo grew out of, which plays the blind test and downloads YouTube and Deezer playlists as MP3 files for offline listening.
 
@@ -12,36 +12,38 @@ One code for as many games as you like: phones follow from one game to the next,
 
 Playing is by invitation: a host signs in on `/hote` and shares the code. Anybody can watch the demo on `/demo`, where robots play.
 
-| Game | In short | Players |
-| --- | --- | --- |
-| Blind test | Name the song before the others | 2 to 100 |
-| Le Bluff | Make up a false answer and fool the others | 2 to 12 |
-| Qui de nous ? | Vote in secret for one of you | 2 to 30 |
-| Dessine et devine | Draw on your phone, the others guess | 2 to 12 |
-| Le bon chiffre | The closest number wins | 2 to 30 |
-| Photo mystère | Recognise the picture first | 2 to 30 |
-| Tous ensemble | Give the same answer without talking | 2 to 30 |
-| Le téléphone dessiné | A sentence, a drawing, a sentence… | 2 to 12 |
-| Le grand écran vivant | Your drawings come alive on the TV, in eight sceneries, with models for those who cannot draw | 2 to 20 |
-| L’orchestre | Each phone is an instrument | 2 to 12 |
-| Synchro | Tap at exactly the same moment | 2 to 16 |
-| L’imposteur | One of you has another word and does not know it | 3 to 12 |
-| Le curseur | One clue, one scale, aim for the same spot | 2 to 16 |
-| Sans le dire | Make them guess without the forbidden words | 2 to 16 |
-| Dis, mot, mime | The same cards: told, in one word, then mimed | 2 to 16 |
-| Le petit bac | One letter, five categories, the group judges | 2 to 12 |
-| La nuit des loups | Secret roles, one night, one vote | 4 to 16 |
-| Deux vrais, un faux | Find the lie of each player | 2 to 12 |
-| La patate chaude | Say an idea and pass it on before it explodes | 2 to 16 |
-| La course folle | Tap to run, jump the hurdles | 2 to 16 |
-| Le voleur de trésor | Take, guard or steal, all at the same time | 2 to 12 |
-| Vrai ou fou ? | True or false, and how much do you bet? | 2 to 30 |
-| Défis sportifs | Squats, balance and red light, green light, with the motion sensors of the phone or a tablet to touch | 2 to 12 |
-| Spécial Disney | Questions for everybody and for real fans, with something to discover after each | 2 to 30 |
-| L’œil de lynx | Ten seconds to remember a picture | 2 to 30 |
-| Le grand huit | Touch the spark before it burns you | 2 to 16 |
-| Le monstre à plusieurs | A head, a body and legs by three people | 2 to 12 |
-| Le chef d’orchestre secret | Everybody copies someone: whom? | 4 to 16 |
+| Game | In short | Players | Without a TV |
+| --- | --- | --- | --- |
+| Blind test | Name the song before the others | 2 to 100 | |
+| Le Bluff | Make up a false answer and fool the others | 2 to 12 | yes |
+| Qui de nous ? | Vote in secret for one of you | 2 to 30 | yes |
+| Dessine et devine | Draw on your phone, the others guess | 2 to 12 | |
+| Le bon chiffre | The closest number wins | 2 to 30 | yes |
+| Photo mystère | Recognise the picture first | 2 to 30 | |
+| Tous ensemble | Give the same answer without talking | 2 to 30 | yes |
+| Le téléphone dessiné | A sentence, a drawing, a sentence… | 2 to 12 | |
+| Le grand écran vivant | Your drawings come alive on the TV, in eight sceneries, with models for those who cannot draw | 2 to 20 | |
+| L’orchestre | Each phone is an instrument | 2 to 12 | |
+| Synchro | Tap at exactly the same moment | 2 to 16 | |
+| L’imposteur | One of you has another word and does not know it | 3 to 12 | yes |
+| Le curseur | One clue, one scale, aim for the same spot | 2 to 16 | yes |
+| Sans le dire | Make them guess without the forbidden words | 2 to 16 | yes |
+| Dis, mot, mime | The same cards: told, in one word, then mimed | 2 to 16 | yes |
+| Le petit bac | One letter, five categories, the group judges | 2 to 12 | yes |
+| La nuit des loups | Secret roles, one night, one vote | 4 to 16 | yes |
+| Deux vrais, un faux | Find the lie of each player | 2 to 12 | yes |
+| La patate chaude | Say an idea and pass it on before it explodes | 2 to 16 | yes |
+| La course folle | Tap to run, jump the hurdles | 2 to 16 | |
+| Le voleur de trésor | Take, guard or steal, all at the same time | 2 to 12 | yes |
+| Vrai ou fou ? | True or false, and how much do you bet? | 2 to 30 | yes |
+| Défis sportifs | Squats, balance and red light, green light, with the motion sensors of the phone or a tablet to touch | 2 to 12 | |
+| Spécial Disney | Questions for everybody and for real fans, with something to discover after each | 2 to 30 | yes |
+| L’œil de lynx | Ten seconds to remember a picture | 2 to 30 | |
+| Le grand huit | Touch the spark before it burns you | 2 to 16 | |
+| Le monstre à plusieurs | A head, a body and legs by three people | 2 to 12 | |
+| Le chef d’orchestre secret | Everybody copies someone: whom? | 4 to 16 | yes |
+
+No TV or computer around? Choose “Sans télé” on `/hote`, on a phone: the sixteen games marked above then show everything on the phones, and whoever opened the room plays on theirs, with the host's controls at the bottom. The other games need a big screen.
 
 Not enough people? The host can add up to eight robots. They play the blind test, Le Bluff, Qui de nous ?, Le bon chiffre, Photo mystère, Le grand écran vivant, La course folle, Le voleur de trésor, Vrai ou fou ?, L’œil de lynx, Le grand huit, Le monstre à plusieurs and Spécial Disney: the home page marks these games.
 

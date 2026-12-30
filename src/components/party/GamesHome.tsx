@@ -1,6 +1,6 @@
 /** Home of the web version: every game, and one room for the whole evening. */
 
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { NetworkGame } from '../../hooks/useNetworkGame';
 import { PartyGameId, WorldSettings } from '../../types';
 import { useMenuMusic } from '../../lib/menuMusic';
@@ -10,13 +10,19 @@ import { toggleFullscreen } from '../../lib/fullscreen';
 import { Confetti, Crowd, StringLights } from '../PartyScene';
 import { MusicButton } from '../MusicButton';
 import { QrCode } from '../QrCode';
-import { Avatar, GAMES, GAME_IDS, MOODS, Mood, GameArt, GameId, Rules, defaultRounds, MAX_BOTS, missing, roundsLabel, withBots } from './games';
+import { Seat } from '../../hooks/useSeat';
+import { loadNames } from '../../lib/names';
+import { Avatar, GAMES, GAME_IDS, MOODS, Mood, gamesFor, onPhones, GameArt, GameId, Rules, defaultRounds, MAX_BOTS, missing, roundsLabel, withBots } from './games';
 import { DEFAULT_WORLD, WorldOptions } from './WorldSettings';
 import '../HomeScreen.css';
 
 interface GamesHomeProps {
   game: NetworkGame;
   joinUrl: string;
+  /** No big screen: only the games that phones can show by themselves. */
+  phones: boolean;
+  onPhones: (on: boolean) => void;
+  seat: Seat;
   onBlindTest: (query?: string) => void;
   onParty: (id: PartyGameId, rounds: number, settings?: WorldSettings) => void;
   onSurprise: () => void;
@@ -34,11 +40,15 @@ const IDLE_MS = 3 * 60_000;
 /** No line may start with a punctuation mark. */
 const unbroken = (text: string) => text.replace(/ ([:?!])/g, '\u00a0$1');
 
-export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onEvening, onNewEvening, onDemo, onToggleTheme, onOpenReports, onOpenPlayers }: GamesHomeProps) {
+export function GamesHome({ game, joinUrl, phones, onPhones: choosePhones, seat, onBlindTest, onParty, onSurprise, onEvening, onNewEvening, onDemo, onToggleTheme, onOpenReports, onOpenPlayers }: GamesHomeProps) {
   useMenuMusic();
   const { state } = game;
-  const [open, setOpen] = useState<GameId | null>(null);
-  const [mood, setMood] = useState<Mood | null>(null);
+  const games = gamesFor(phones);
+  const moods = MOODS.filter((m) => games.some((id) => GAMES[id].mood === m));
+  const [opened, setOpen] = useState<GameId | null>(null);
+  const open = opened && games.includes(opened) ? opened : null;
+  const [chosenMood, setMood] = useState<Mood | null>(null);
+  const mood = chosenMood && moods.includes(chosenMood) ? chosenMood : null;
   const [reportCount, setReportCount] = useState(0);
   const players = state.players.filter((p) => p.connected);
   const bots = players.filter((p) => p.bot).length;
@@ -78,7 +88,15 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
         </div>
       </header>
 
-      <div className="pg-columns">
+      <div className="pg-mode">
+        <div role="group" aria-label="Où joue-t-on ?">
+          <button aria-pressed={!phones} onClick={() => choosePhones(false)}>Avec la télé</button>
+          <button aria-pressed={phones} onClick={() => choosePhones(true)}>Sans télé</button>
+        </div>
+        <p>{phones ? `Tout se passe sur les téléphones : ${games.length} jeux sur ${GAME_IDS.length}. Les autres ont besoin d’un grand écran.` : 'Un grand écran pour tous : télé, ordinateur ou tablette. Et un téléphone chacun.'}</p>
+      </div>
+
+      <div className={`pg-columns ${phones ? 'pg-columns--phones' : ''}`}>
         <main className="pg-main">
           {open ? (
             <GameSheet key={open} id={open} players={players.length} bots={bots} onBack={() => setOpen(null)} onBlindTest={onBlindTest} onParty={onParty} />
@@ -86,7 +104,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
             <>
             <div className="pg-moods" role="group" aria-label="Envie de">
               <button aria-pressed={mood === null} onClick={() => setMood(null)}>Tous les jeux</button>
-              {MOODS.map((m) => <button key={m} aria-pressed={m === mood} onClick={() => setMood(m)}>{m}</button>)}
+              {moods.map((m) => <button key={m} aria-pressed={m === mood} onClick={() => setMood(m)}>{m}</button>)}
             </div>
             <div className="pg-tiles">
               {!mood && <div className="pg-tile pg-tile--surprise">
@@ -94,11 +112,12 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
                 <span>Trois jeux à la suite{players.length < 2 && ', dès 2 joueurs'}</span>
                 <button className="pg-btn" onClick={onSurprise} disabled={players.length < 2 || bots === players.length}>Trio surprise</button>
               </div>}
-              {GAME_IDS.filter((id) => !mood || GAMES[id].mood === mood).map((id) => (
+              {games.filter((id) => !mood || GAMES[id].mood === mood).map((id) => (
                 <button key={id} className={`pg-tile pg-${id}`} onClick={() => setOpen(id)}>
                   <span className="pg-tile-head"><GameArt id={id} /><small><span>{Math.max(2, GAMES[id].min)}-{GAMES[id].max} joueurs</span> <span>{GAMES[id].minutes} min</span>{withBots(id) && <span className="pg-tag">Avec robots</span>}</small></span>
                   <span className="pg-tile-name">{unbroken(GAMES[id].name)}</span>
                   <span>{unbroken(GAMES[id].line)}</span>
+                  <span className="pg-where">{onPhones(id) ? 'Télé ou téléphones' : 'Télé'}</span>
                 </button>
               ))}
             </div>
@@ -120,6 +139,7 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
                 <p>Code<strong className="pg-pin">{state.pin}</strong></p>
               </div>
               <p>{state.reconnecting ? 'Connexion perdue, on revient…' : joinUrl.replace(/^https?:\/\//, '')}</p>
+              {phones && <SeatForm seat={seat} />}
               <h3>{players.length === 0 ? 'Scannez le code pour entrer' : `${players.length} joueur${players.length > 1 ? 's' : ''} dans la salle`}</h3>
               <ul className="pg-players">
                 {players.slice(0, SHOWN).map((p) => (
@@ -140,6 +160,23 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
         </aside>
       </div>
     </div></div>
+  );
+}
+
+/** Whoever opened the room plays too, on the same phone. */
+function SeatForm({ seat }: { seat: Seat }) {
+  const [name, setName] = useState(() => seat.name || (loadNames()[0] ?? ''));
+  const submit = (e: FormEvent) => { e.preventDefault(); if (name.trim()) seat.take(name.trim()); };
+  if (seat.name) return <p className="pg-seated">Tu joues ici : <strong>{seat.name}</strong> <button className="pg-line-btn" onClick={seat.leave}>Changer</button></p>;
+  return (
+    <form className="pg-seat-form" onSubmit={submit}>
+      <label htmlFor="pg-seat-name">Tu joues aussi, sur cet appareil ?</label>
+      <div>
+        <input id="pg-seat-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Ton prénom" autoComplete="given-name" />
+        <button className="pg-btn" disabled={!name.trim()}>Je joue</button>
+      </div>
+      {seat.problem && <p role="alert">{seat.problem}</p>}
+    </form>
   );
 }
 
@@ -166,6 +203,7 @@ function GameSheet({ id, players, bots, onBack, onBlindTest, onParty }: GameShee
         <div>
           <h2 id="pg-sheet-name">{name}</h2>
           <p>{Math.max(2, min)} à {max} joueurs · {minutes} min · {withBots(id) ? 'avec ou sans robots' : 'sans robots'}</p>
+          <p className="pg-where">{onPhones(id) ? 'Se joue avec la télé, ou seulement sur les téléphones' : 'Se joue avec la télé'}</p>
         </div>
       </div>
       <Rules id={id} />

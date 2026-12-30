@@ -59,7 +59,7 @@ function pickName(msg, chosen) {
 const wait = () => talkNote('C’est noté, on attend les autres');
 
 function spyParts(msg) {
-  if (!msg.mine) return [talkTitle('Manche en cours'), talkNote('Regarde le grand écran, tu joueras à la prochaine manche.')];
+  if (!msg.mine) return [talkTitle('Manche en cours'), talkNote(msg.board ? 'Tu joueras à la prochaine manche.' : 'Regarde le grand écran, tu joueras à la prochaine manche.')];
   const card = secretCard('Ton mot', msg.mine);
   const ok = (text, extra = {}) => (msg.ready ? wait() : talkButton(msg, text, () => wsSend('party_ok', { stage: msg.stage, ...extra })));
   if (msg.stage === 'secret') return [talkTitle('Voici ton mot'), card, talkHint(msg.many ? 'Deux joueurs ont un autre mot. C’est peut-être toi !' : 'Quelqu’un a un autre mot. C’est peut-être toi !'), ok('J’ai vu mon mot')];
@@ -73,20 +73,20 @@ function spyParts(msg) {
   return [talkTitle('Tu es l’imposteur !'), talkHint('Trouve le mot des autres et tu voles la victoire. Le tien : ' + msg.mine), msg.ready ? wait() : partyField(msg, { id: 'party-guess', label: 'Leur mot', button: 'Proposer', onSend: (text) => wsSend('party_guess', { text }) })];
 }
 
+const dialZones = (target) => [['far', 18], ['near', 10], ['hit', 4]].map(([name, half]) => {
+  const zone = el('i', 'dial-' + name);
+  const from = Math.max(0, target - half);
+  zone.style.left = from + '%';
+  zone.style.width = Math.min(100, target + half) - from + '%';
+  return zone;
+});
+
 function dialParts(msg) {
   const place = el('div', 'dial');
   const ends = el('div', 'dial-ends');
   ends.append(el('span', '', msg.left), el('span', '', msg.right));
   const bar = el('div', 'dial-bar');
-  if (msg.giving) {
-    for (const [name, half] of [['far', 18], ['near', 10], ['hit', 4]]) {
-      const zone = el('i', 'dial-' + name);
-      const from = Math.max(0, msg.target - half);
-      zone.style.left = from + '%';
-      zone.style.width = Math.min(100, msg.target + half) - from + '%';
-      bar.append(zone);
-    }
-  }
+  if (msg.giving) bar.append(...dialZones(msg.target));
   place.append(ends, bar);
   if (msg.giving) {
     if (msg.stage === 'guess') return [talkTitle(msg.clue ? '« ' + msg.clue + ' »' : 'Trop tard pour ton indice'), talkNote('Les autres cherchent. Pas un mot, pas une grimace !'), place];
@@ -198,7 +198,7 @@ function wolfNews({ role, learned }) {
 
 function wolfParts(msg) {
   const role = ROLES[msg.role];
-  if (!role) return [talkTitle('La partie est en cours'), talkNote('Regarde le grand écran, tu joueras à la prochaine nuit.')];
+  if (!role) return [talkTitle('La partie est en cours'), talkNote(msg.board ? 'Tu joueras à la prochaine nuit.' : 'Regarde le grand écran, tu joueras à la prochaine nuit.')];
   const mates = msg.mates.length ? ' Avec toi : ' + listNames(msg.mates) + '.' : '';
   const ok = (text) => (msg.ready ? wait() : talkButton(msg, text, () => wsSend('party_ok', { stage: msg.stage })));
   if (msg.stage === 'role') return [talkTitle('Voici ton rôle'), secretCard('Tu es', role.name, role.does + mates), ok('J’ai compris mon rôle')];

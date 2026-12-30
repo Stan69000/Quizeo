@@ -99,6 +99,30 @@ button.pg-tile:hover { transform: translateY(-3px); }
 .pg-players button:hover { background: #5b2a61; }
 .pg-avatar { flex: none; display: grid; place-items: center; width: 2.1em; height: 2.1em; border-radius: 50%; color: #2b0a2f; font: 600 1em var(--font-display); }
 
+/* With or without a big screen. */
+.pg-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; width: 100%; max-width: 1680px; margin: 0 auto; padding-bottom: 22px; }
+.pg-mode > div { display: flex; flex: none; padding: 5px; border-radius: 30px; background: #2b0a2f; }
+.pg-mode button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: transparent; color: #fff; font: 600 clamp(18px, 1.3vw, 26px) var(--font-display); cursor: pointer; }
+.pg-mode button[aria-pressed="true"] { background: #ffd23f; color: #2b0a2f; }
+.pg-mode button:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
+.pg-mode p { flex: 1 1 280px; margin: 0; font: 700 clamp(16px, 1.1vw, 22px)/1.35 var(--font-body); }
+.pg-tile .pg-where { margin-top: auto; padding-top: 4px; font-size: clamp(14px, 0.95vw, 20px); font-weight: 800; }
+.pg-seat-form { display: flex; flex-direction: column; gap: 8px; width: 100%; font: 700 clamp(17px, 1.2vw, 24px)/1.35 var(--font-body); }
+.pg-seat-form > div { display: flex; gap: 10px; }
+.pg-seat-form input { flex: 1; min-width: 0; padding: 0 16px; border: 0; border-radius: 18px; background: #fff; color: #2b0a2f; font: 700 18px var(--font-body); }
+.pg-seat-form input:focus-visible { outline: 4px solid #ffd23f; outline-offset: 2px; }
+.pg-seat-form .pg-btn { min-height: 52px; padding: 6px 22px; box-shadow: none; }
+.pg-seated .pg-line-btn { min-height: 44px; margin-left: 8px; }
+
+/* The host's own phone, without a big screen. */
+.pg-seat { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #2b0a2f; }
+.pg-seat.is-away { visibility: hidden; pointer-events: none; }
+.pg-seat iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+.pg-seat-bar { display: flex; flex: none; gap: 8px; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); color: #fff; }
+.pg-seat-bar .pg-line-btn { flex: none; min-height: 48px; padding: 0 14px; font-size: 16px; }
+.pg-seat-bar .is-wide { flex: 1; padding: 0 8px; }
+.pg-seat-bar .pg-btn { flex: 1; min-width: 0; min-height: 48px; padding: 4px 12px; box-shadow: none; font-size: 18px; }
+
 /* ── Evening ── */
 .pg-board { box-sizing: border-box; padding: 24px clamp(14px, 2vw, 32px) 18px; border-radius: 32px; background: #2b0a2f; color: #fff; overflow-x: auto; }
 .pg-board table { width: 100%; border-collapse: collapse; font: 700 clamp(17px, 1.3vw, 25px) var(--font-body); }
@@ -310,6 +334,8 @@ button.pg-tile:hover { transform: translateY(-3px); }
   .pg-frame { width: 100%; height: 34vh; }
   .pg-art { width: 72px; height: 72px; }
   .pg-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  /* Inviting people comes first: there is no big screen for the others to look at. */
+  .pg-columns--phones .pg-room { order: -1; }
   .pg-tile { min-height: 0; padding: 12px; }
   .pg-tile .pg-art { width: 38px; height: 38px; }
   .pg-tile-head { gap: 4px; }

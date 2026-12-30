@@ -32,6 +32,8 @@ export interface NetworkGameState {
   remote: boolean;
   /** Nobody new gets in. */
   locked: boolean;
+  /** No big screen: the phones show everything. */
+  phones: boolean;
   party: PartyView | null;
   /** Drawing in progress in Dessine et devine. */
   strokes: Stroke[];
@@ -72,6 +74,7 @@ const INITIAL_STATE: NetworkGameState = {
   remoteKey: '',
   remote: false,
   locked: false,
+  phones: false,
   party: null,
   strokes: [],
   creatures: [],
@@ -87,6 +90,7 @@ const INITIAL_STATE: NetworkGameState = {
 
 const RECONNECT_DELAY_MS = 2000;
 const MAX_RECONNECTS = 25; // the server keeps the room for 60 s
+const MAX_RECONNECTS_PHONES = 450; // and for 15 minutes when the host's page is on a phone that sleeps
 
 const clockOf = (c: NetworkClock) => ({ paused: c.paused, buzz: c.buzz, clock: { duration: c.duration_ms, remaining: c.remaining_ms } });
 
@@ -111,11 +115,12 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
         remoteKey: msg.remote_key,
         remote: msg.remote,
         locked: msg.locked,
+        phones: msg.phones,
       };
     case 'lobby':
       return { ...prev, phase: 'lobby', round: 0, totalRounds: 0, reveal: null, options: [], finale: false, party: null };
     case 'players':
-      return { ...prev, players: msg.players, teams: msg.teams, gameOptions: msg.options, locked: msg.locked };
+      return { ...prev, players: msg.players, teams: msg.teams, gameOptions: msg.options, locked: msg.locked, phones: msg.phones };
     case 'reaction':
       return { ...prev, reactions: [...prev.reactions.slice(-11), { key: (prev.reactions[prev.reactions.length - 1]?.key ?? 0) + 1, emoji: msg.emoji, name: msg.name }] };
     case 'ready_for_round':
@@ -200,6 +205,7 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
     let finished = false;
     let disposed = false;
     let attempts = 0;
+    let phones = false;
     let retry: number | undefined;
 
     const open = () => {
@@ -217,6 +223,7 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
         if (disposed) return;
         const msg = JSON.parse(ev.data) as HostInMessage;
         attempts = 0;
+        if (msg.type === 'players' || msg.type === 'host_rejoined') phones = msg.phones;
         if (msg.type === 'error' && restoring) {
           room = null;
           restoring = false;
@@ -242,7 +249,7 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
 
       ws.onclose = () => {
         if (disposed || finished) return;
-        if (!room || attempts >= MAX_RECONNECTS) {
+        if (!room || attempts >= (phones ? MAX_RECONNECTS_PHONES : MAX_RECONNECTS)) {
           setState((prev) => (prev.phase === 'final' ? { ...prev, closed: true, reconnecting: false } : { ...prev, phase: 'error', error: room ? 'DISCONNECTED' : 'CONNECTION_FAILED' }));
           return;
         }
@@ -268,7 +275,13 @@ export function useNetworkGame(serverUrl: string | null, { keep = false, evening
   }, [serverUrl, keep, evening, demo]);
 
   const send = useCallback((msg: HostOutMessage) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(msg));
+    if (wsRef.current?.readyState !== WebSocket.OPEN) return;
+    wsRef.current.send(JSON.stringify(msg));
+    // Settings go as a whole: a second tap must not start from what the server had before the first one.
+    if (msg.type === 'configure') {
+      const { type: _, ...gameOptions } = msg;
+      setState((prev) => ({ ...prev, gameOptions }));
+    }
   }, []);
 
   return { state, send };
