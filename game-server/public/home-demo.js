@@ -10,13 +10,17 @@
     || matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData;
 
   const start = () => {
-    if (!join.classList.contains('active')) return;
-    const frame = document.createElement('iframe');
-    frame.title = 'Démo de Quizeo : des robots jouent';
-    frame.src = '/demo';
-    box.append(frame);
+    // Its place is kept from the start, so that the form never moves under a finger.
     box.hidden = false;
     join.classList.add('with-demo');
+    const frame = document.createElement('iframe');
+    frame.title = 'Démo de Quizeo : des robots jouent';
+    // The form first: it must be ready to type in before anything else loads.
+    addEventListener('load', () => setTimeout(() => {
+      if (!join.classList.contains('active')) return;
+      frame.src = '/demo';
+      box.append(frame);
+    }, 300));
 
     const fit = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = box;
@@ -40,6 +44,5 @@
     gone.observe(join, { attributeFilter: ['class'] });
   };
 
-  // The form first: it must be ready to type in before anything else loads.
-  if (!unwanted) addEventListener('load', () => setTimeout(start, 300));
+  if (!unwanted && join.classList.contains('active')) start();
 }

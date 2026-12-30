@@ -30,6 +30,8 @@ export interface NetworkGameState {
   /** Opens the controls on a phone, and whether one is using them. */
   remoteKey: string;
   remote: boolean;
+  /** Nobody new gets in. */
+  locked: boolean;
   party: PartyView | null;
   /** Drawing in progress in Dessine et devine. */
   strokes: Stroke[];
@@ -69,6 +71,7 @@ const INITIAL_STATE: NetworkGameState = {
   clock: { duration: 0, remaining: 0 },
   remoteKey: '',
   remote: false,
+  locked: false,
   party: null,
   strokes: [],
   creatures: [],
@@ -107,11 +110,12 @@ function reduce(prev: NetworkGameState, msg: HostInMessage): NetworkGameState {
         ...(msg.question ? clockOf(msg.question) : { paused: false, buzz: null }),
         remoteKey: msg.remote_key,
         remote: msg.remote,
+        locked: msg.locked,
       };
     case 'lobby':
       return { ...prev, phase: 'lobby', round: 0, totalRounds: 0, reveal: null, options: [], finale: false, party: null };
     case 'players':
-      return { ...prev, players: msg.players, teams: msg.teams, gameOptions: msg.options };
+      return { ...prev, players: msg.players, teams: msg.teams, gameOptions: msg.options, locked: msg.locked };
     case 'reaction':
       return { ...prev, reactions: [...prev.reactions.slice(-11), { key: (prev.reactions[prev.reactions.length - 1]?.key ?? 0) + 1, emoji: msg.emoji, name: msg.name }] };
     case 'ready_for_round':

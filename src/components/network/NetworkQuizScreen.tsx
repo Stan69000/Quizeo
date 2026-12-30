@@ -228,6 +228,8 @@ export function NetworkQuizScreen({ game, tracks, order, theme, settings, durati
           options={state.gameOptions}
           onConfigure={(options) => send({ type: 'configure', ...options })}
           onStart={handleStart}
+          locked={state.locked}
+          onLock={(on) => send({ type: 'lock', on })}
           onKick={(name) => send({ type: 'kick_player', name })}
           onChangeMusic={onChangeMusic}
           onFullscreen={onFullscreen}

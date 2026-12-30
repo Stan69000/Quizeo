@@ -349,6 +349,8 @@ export type HostOutMessage =
   /** First names of the previous evenings, offered to the phones that scan the code. */
   | { type: 'guests'; names: string[] }
   | { type: 'start_party'; game: PartyGameId; rounds: number; settings?: WorldSettings }
+  /** Nobody new gets in. Those who already play may still come back. */
+  | { type: 'lock'; on: boolean }
   | { type: 'add_bot' }
   | { type: 'party_next' }
   | { type: 'party_clock'; at: number }
@@ -365,9 +367,9 @@ export type HostInMessage =
   | {
       type: 'host_rejoined'; phase: NetworkPhase; round: number; total: number;
       players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions; question: NetworkQuestion | null; reveal: NetworkReveal | null;
-      remote_key: string; remote: boolean;
+      remote_key: string; remote: boolean; locked: boolean;
     }
-  | { type: 'players'; players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions }
+  | { type: 'players'; players: NetworkPlayer[]; teams: NetworkTeam[]; options: NetworkOptions; locked: boolean }
   | { type: 'reaction'; emoji: number; name: string }
   | { type: 'ready_for_round'; round: number; total: number }
   | { type: 'countdown'; n: number; round: number; total: number }

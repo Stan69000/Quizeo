@@ -32,6 +32,8 @@ const MAX_ROUNDS = 100;
 const MAX_VISITOR_DEMOS = 40;
 /** The public page plays the show three times, of less than three minutes each. */
 const VISITOR_DEMO_TTL_MS = 10 * 60 * 1000;
+/** At the same time, per address. */
+const MAX_DEMOS_PER_IP = 10;
 /** Visitors who leave do not come back to the same demo. */
 const VISITOR_GRACE_MS = 5000;
 const DEMO_COMMANDS = ['add_bot', 'start_party', 'party_next', 'party_clock', 'end_game', 'new_game', 'close_room'];
@@ -74,8 +76,17 @@ const MAX_GUESTS = 12;
 const cleanName = (value) => String(value ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 24);
 const sameName = (a, b) => a.toLocaleLowerCase('fr') === b.toLocaleLowerCase('fr');
 
+/** What may wait for a phone that no longer reads, before we hang up. The big screen may get many drawings at once. */
+const MAX_WAITING = 256 * 1024;
+const MAX_WAITING_HOST = 8 * 1024 * 1024;
+const PLAYERS_SPACING_MS = 100;
+/** Once the room is full, those gone for that long leave their place. */
+const GONE_MS = 30_000;
+
 function send(ws, type, payload = {}) {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type, ...payload }));
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  if (ws.bufferedAmount > (ws.isHost ? MAX_WAITING_HOST : MAX_WAITING)) { ws.terminate(); return; }
+  ws.send(JSON.stringify({ type, ...payload }));
 }
 
 function parse(data) {
@@ -103,16 +114,22 @@ const freshGame = () => ({
 
 const newPlayer = (name, more) => ({
   ...freshGame(), name, token: newToken(), ws: null, latency: 0, pingSentAt: 0, reactedAt: 0,
-  team: null, profileKey: null, wins: 0, evening: [], bot: false, ...more,
+  goneAt: 0, team: null, profileKey: null, wins: 0, evening: [], bot: false, ...more,
 });
 
 class Room {
-  constructor(pin, { demo = false, visitor = false } = {}) {
+  constructor(pin, { demo = false, visitor = false, ip = '' } = {}) {
     this.pin = pin;
     /** For the teaser of the home page: robots play alone, and nobody can enter. */
     this.demo = demo;
     /** Opened from the public page, by somebody who is not a host. */
     this.visitor = visitor;
+    this.ip = ip;
+    this.closed = false;
+    /** The host lets nobody else in. */
+    this.locked = false;
+    this.playersTimer = null;
+    this.playersAt = 0;
     this.token = newToken();
     this.remoteKey = newToken();
     this.phase = 'lobby';
@@ -217,7 +234,17 @@ class Room {
     if (this.options.teams) player.team = this.teams().sort((a, b) => a.size - b.size || a.id - b.id)[0].id;
   }
 
-  playersChanged() { this.toAll('players', { players: this.rankings(), teams: this.teams(), options: this.options }); }
+  /** The whole list goes to everybody: once is enough for all those who move at the same time. */
+  playersChanged() {
+    if (this.closed || this.playersTimer) return;
+    const tell = () => {
+      this.playersTimer = null;
+      this.playersAt = Date.now();
+      this.toAll('players', { players: this.rankings(), teams: this.teams(), options: this.options, locked: this.locked });
+    };
+    const wait = this.playersAt + PLAYERS_SPACING_MS - Date.now();
+    if (wait <= 0) tell(); else this.playersTimer = setTimeout(tell, wait);
+  }
 
   isFinale() { return this.options.finale && this.totalRounds > 1 && this.round === this.totalRounds; }
 
@@ -236,6 +263,9 @@ class Room {
   }
 
   destroy() {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.playersTimer);
     clearTimeout(this.timer);
     this.party?.stop();
     clearTimeout(this.hostTimer);
@@ -438,9 +468,9 @@ class Room {
   }
 
   /** Phones that are gone would be waited for: they come back with their points. */
-  dropAbsent() {
+  dropAbsent(since = 0) {
     for (const [name, p] of this.players) {
-      if (p.ws) continue;
+      if (p.ws || p.bot || Date.now() - p.goneAt < since) continue;
       this.players.delete(name);
       if (p.evening.some(Boolean)) this.away.set(name, p);
     }
@@ -480,6 +510,7 @@ class Room {
   attachHost(ws, rejoined) {
     const previous = this.hostWs;
     this.hostWs = ws;
+    ws.isHost = true;
     previous?.close();
     clearTimeout(this.hostTimer);
     if (rejoined) {
@@ -490,6 +521,7 @@ class Room {
         players: this.rankings(),
         teams: this.teams(),
         options: this.options,
+        locked: this.locked,
         question: this.question && this.phase !== 'waiting' ? this.roundPayload() : null,
         reveal: this.phase === 'reveal' ? this.lastReveal : null,
         remote_key: this.remoteKey,
@@ -513,6 +545,7 @@ class Room {
   }
 
   onHostMessage(msg) {
+    if (this.closed) return;
     if (this.demo && !DEMO_COMMANDS.includes(msg.type)) return;
     switch (msg.type) {
       case 'configure': {
@@ -560,6 +593,10 @@ class Room {
         break;
       case 'guests':
         if (Array.isArray(msg.names)) this.guests = msg.names.slice(0, MAX_GUESTS).map(cleanName).filter(Boolean);
+        break;
+      case 'lock':
+        this.locked = msg.on === true;
+        this.playersChanged();
         break;
       case 'add_bot': this.addBot(); break;
       case 'start_party': this.startParty(msg.game, msg.rounds, msg.settings); break;
@@ -638,6 +675,7 @@ class Room {
     ws.on('close', () => {
       if (player.ws !== ws) return;
       player.ws = null;
+      player.goneAt = Date.now();
       if (!rooms.has(this.pin) || !this.players.has(player.name)) return;
       this.playersChanged();
       if (this.phase === 'party') this.party.moveOnWhenDone();
@@ -657,6 +695,7 @@ class Room {
   }
 
   onPlayerMessage(player, msg) {
+    if (this.closed) return;
     if (msg.type === 'pong' && player.pingSentAt) {
       player.latency = Date.now() - player.pingSentAt;
       player.pingSentAt = 0;
@@ -746,35 +785,42 @@ function connectVisitor(ws, params, ip) {
     return room.attachHost(ws, true);
   }
   if (visitorDemos.blocked(ip)) return reject(ws, 'RATE_LIMITED');
-  if ([...rooms.values()].filter((r) => r.visitor).length >= MAX_VISITOR_DEMOS) return reject(ws, 'SERVER_FULL');
+  const demos = [...rooms.values()].filter((r) => r.visitor);
+  if (demos.length >= MAX_VISITOR_DEMOS || demos.filter((r) => r.ip === ip).length >= MAX_DEMOS_PER_IP) return reject(ws, 'SERVER_FULL');
   visitorDemos.hit(ip);
-  openRoom(ws, { demo: true, visitor: true });
+  openRoom(ws, { demo: true, visitor: true, ip });
 }
 
 function connectRemote(ws, params, ip) {
-  if (failedJoins.blocked(ip)) return reject(ws, 'RATE_LIMITED');
   const room = rooms.get(params.get('pin'));
-  if (!room || room.remoteKey !== params.get('key')) { failedJoins.hit(ip, `${params.get('pin')} ${params.get('key')}`); return reject(ws, 'ROOM_NOT_FOUND'); }
+  const known = room?.remoteKey === params.get('key');
+  if (!known && failedJoins.blocked(ip)) return reject(ws, 'RATE_LIMITED');
+  if (!known) { failedJoins.hit(ip, `${params.get('pin')} ${params.get('key')}`); return reject(ws, 'ROOM_NOT_FOUND'); }
   room.attachRemote(ws);
 }
 
 function connectPlayer(ws, params, ip) {
-  // Only failures count: a whole party usually shares one public IP.
-  if (failedJoins.blocked(ip)) return reject(ws, 'RATE_LIMITED');
   const room = rooms.get(params.get('pin'));
+  const name = cleanName(params.get('name'));
+  const token = params.get('token');
+  const existing = [...(room?.players.values() ?? [])].find((p) => sameName(p.name, name));
+  const past = [...(room?.away.values() ?? [])].find((p) => sameName(p.name, name));
+  // Their token proves they were in: neither the mistakes of a neighbour nor a closed door keep them out.
+  const known = token && [existing, past].some((p) => p?.token === token);
+  // Only failures count: a whole party usually shares one public IP.
+  if (!known && failedJoins.blocked(ip)) return reject(ws, 'RATE_LIMITED');
   if (!room || room.demo) { failedJoins.hit(ip, params.get('pin')); return reject(ws, 'ROOM_NOT_FOUND'); }
 
-  const name = cleanName(params.get('name'));
   if (!name) return reject(ws, 'INVALID_NAME');
 
-  const existing = [...room.players.values()].find((p) => sameName(p.name, name));
   if (existing) {
-    if (existing.token !== params.get('token')) return reject(ws, 'NAME_TAKEN');
+    if (existing.token !== token) return reject(ws, 'NAME_TAKEN');
     return room.attachPlayer(ws, existing);
   }
-  const past = [...room.away.values()].find((p) => sameName(p.name, name));
-  if (params.has('token') && past?.token !== params.get('token')) return reject(ws, 'REMOVED');
+  if (params.has('token') && past?.token !== token) return reject(ws, 'REMOVED');
+  if (room.locked && !known) return reject(ws, 'ROOM_LOCKED');
   if (room.phase === 'final') return reject(ws, 'GAME_OVER');
+  if (room.players.size >= MAX_PLAYERS && room.phase === 'lobby') room.dropAbsent(GONE_MS);
   if (room.players.size >= MAX_PLAYERS) return reject(ws, 'ROOM_FULL');
 
   // No head start for latecomers, and no life lost on a question already under way.

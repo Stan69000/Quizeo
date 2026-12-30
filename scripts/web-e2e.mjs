@@ -3055,6 +3055,52 @@ scenario('access: five wrong codes a minute, not one more', async () => {
   return host;
 });
 
+scenario('access: the host closes the door, players still come back', async () => {
+  const { host, pin, phones: [ana, bob] } = await party(['Ana', 'Bob']);
+  await host.getByRole('button', { name: 'Bloquer les entrées' }).click();
+  await host.getByText('Personne d’autre ne peut entrer').waitFor();
+  await shot(host, 'room-locked');
+  const eve = await phone(pin, 'Eve');
+  await eve.getByText('Les entrées sont fermées').waitFor();
+  await ana.reload();
+  await ana.fill('#input-name', 'Ana');
+  await ana.click('#btn-join');
+  await on(ana, 'lobby');
+  await host.getByRole('button', { name: 'Retirer Bob' }).click();
+  await bob.getByText('Tu as été exclu').waitFor();
+  const again = await phone(pin, 'Bob');
+  await again.getByText('Les entrées sont fermées').waitFor();
+  await host.getByRole('button', { name: 'Rouvrir les entrées' }).click();
+  await eve.click('#btn-join');
+  await on(eve, 'lobby');
+  return host;
+});
+
+scenario('access: hostile clients', async () => {
+  const { host, pin } = await party([]);
+  const from = (ip, more) => ({ headers: { 'X-Forwarded-For': ip, ...more } });
+  const enter = (query, options) => new Promise((resolve) => {
+    const ws = new Socket(`ws://127.0.0.1:${PORT}/ws?${query}`, options);
+    ws.once('message', (data) => resolve([JSON.parse(data), ws]));
+    ws.on('error', () => resolve([{ type: 'refused' }, ws]));
+  });
+  // Another site cannot use up the attempts of somebody.
+  for (let i = 0; i < 6; i++) assert.equal((await fetch(`${BASE}/api/guests?pin=${i}`, from('203.0.113.31', { 'Sec-Fetch-Site': 'cross-site' }))).status, 403);
+  const [kid, first] = await enter(`pin=${pin}&name=Lea`, from('203.0.113.31'));
+  assert.equal(kid.type, 'joined');
+  // A neighbour's mistakes do not keep a player out.
+  for (let i = 0; i < 6; i++) await fetch(`${BASE}/api/guests?pin=${i}`, from('203.0.113.31'));
+  first.terminate();
+  assert.equal((await enter(`pin=${pin}&name=Lea&token=${kid.token}`, from('203.0.113.31')))[0].type, 'joined');
+  assert.equal((await enter(`pin=${pin}&name=Lea&token=wrong`, from('203.0.113.31')))[0].code, 'RATE_LIMITED');
+  // A message in endless pieces is cut short.
+  const [, crumbs] = await enter('role=host&demo=public', from('203.0.113.32'));
+  const cut = new Promise((resolve) => crumbs.on('close', resolve));
+  for (let i = 0; i < 20; i++) crumbs.send('a', { fin: false });
+  await cut;
+  return host;
+});
+
 scenario('access: strange requests do not stop the server', async () => {
   const page = await newPage();
   const { request } = await import('node:http');
