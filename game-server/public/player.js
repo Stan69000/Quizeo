@@ -772,6 +772,7 @@ if (/^\d{6}$/.test(linkedPin || '')) {
   inputPin.value = linkedPin;
   // Whoever scanned the code is invited.
   document.getElementById('invite').hidden = true;
+  document.getElementById('see-demo').hidden = true;
 }
 offerNames();
 if (inputPin.value) loadGuests();

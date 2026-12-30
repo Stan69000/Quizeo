@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useNetworkGame } from '../../hooks/useNetworkGame';
 import { PartyGameId, WorldPlace } from '../../types';
 import { useMenuMusicStatus } from '../../lib/menuMusic';
-import { startDemoTune } from '../../lib/sound';
+import { setSilent, startDemoTune } from '../../lib/sound';
 import { MusicButton } from '../MusicButton';
 import { fitStage } from '../../lib/fitStage';
 import { GAMES, GAME_IDS, GameArt } from './games';
@@ -16,6 +16,8 @@ interface DemoScreenProps {
   players?: number;
   /** On the public page: the show is played once, then says how to be invited. */
   visitor?: boolean;
+  /** Beside the form that joins a game: silent until asked, and played a few times. */
+  framed?: boolean;
   onExit: () => void;
 }
 
@@ -24,6 +26,8 @@ const TITLE_MS = 3500;
 const CARD_MS = 2800;
 const ALSO_MS = 7000;
 const JOIN_MS = 10_000;
+/** Then it rests: a forgotten tab must not keep robots playing. */
+const FRAMED_REPLAYS = 2;
 /** A game that does not start must not stop the show. */
 const STUCK_MS = 15_000;
 
@@ -60,7 +64,7 @@ const Devices = ({ screen = true }) => (
   </svg>
 );
 
-export function DemoScreen({ players = 0, visitor = false, onExit }: DemoScreenProps) {
+export function DemoScreen({ players = 0, visitor = false, framed = false, onExit }: DemoScreenProps) {
   const [scene, setScene] = useState(0);
   const [refused, setRefused] = useState(false);
   const over = visitor && scene === LAST;
@@ -71,7 +75,13 @@ export function DemoScreen({ players = 0, visitor = false, onExit }: DemoScreenP
   const [open, setOpen] = useState(false);
   const exit = useRef(onExit);
   exit.current = onExit;
-  const musical = useMenuMusicStatus() !== 'off';
+  const wanted = useMenuMusicStatus() !== 'off';
+  const [loud, setLoud] = useState(false);
+  const musical = framed ? loud : wanted;
+  const [replays, setReplays] = useState(FRAMED_REPLAYS);
+  const replay = () => { setRefused(false); setScene(0); };
+  const stop = () => { setReplays(0); setScene(LAST); };
+  useEffect(() => { setSilent(framed && !loud); }, [framed, loud]);
 
   const clip = CLIPS[scene - 1];
   const onAir = clip && phase === 'party' && party?.game === clip.id ? party : null;
@@ -94,6 +104,12 @@ export function DemoScreen({ players = 0, visitor = false, onExit }: DemoScreenP
     setRefused(true);
     setScene(LAST);
   }, [phase, visitor]);
+
+  useEffect(() => {
+    if (!framed || !over || refused || !replays) return undefined;
+    const timer = window.setTimeout(() => { setReplays((n) => n - 1); setScene(0); }, JOIN_MS);
+    return () => window.clearTimeout(timer);
+  }, [framed, over, refused, replays]);
 
   // The room follows the scene.
   const seated = state.players.length;
@@ -169,14 +185,14 @@ export function DemoScreen({ players = 0, visitor = false, onExit }: DemoScreenP
     shown = (
       <div ref={fitStage} className="pg-demo-card pg-demo-dark" key="join">
         <Devices />
-        <h1>{refused ? 'La démo fait une pause' : `${GAME_IDS.length} jeux, à chacun son écran`}</h1>
-        <p>{refused ? 'Réessaie dans une minute' : 'Un téléphone ou une tablette par joueur, rien à installer'}</p>
+        <h1>{refused && !framed ? 'La démo fait une pause' : `${GAME_IDS.length} jeux, à chacun son écran`}</h1>
+        <p>{refused && !framed ? 'Réessaie dans une minute' : 'Un téléphone ou une tablette par joueur, rien à installer'}</p>
         {visitor ? (
           <>
-            <strong className="pg-demo-invite">Sur invitation uniquement</strong>
+            {!framed && <strong className="pg-demo-invite">Sur invitation uniquement</strong>}
             <div className="pg-demo-links">
-              <a className="pg-btn" href="/">J’ai un code</a>
-              <button className="pg-btn pg-btn--white" onClick={() => { setRefused(false); setScene(0); }}>Revoir la démo</button>
+              {!framed && <a className="pg-btn" href="/">J’ai un code</a>}
+              <button className="pg-btn pg-btn--white" onClick={replay}>Revoir la démo</button>
             </div>
           </>
         ) : <p>Touchez l’écran pour jouer</p>}
@@ -189,8 +205,10 @@ export function DemoScreen({ players = 0, visitor = false, onExit }: DemoScreenP
       {shown}
       {!over && <div className="pg-demo-tools">
         {/* Any other click ends the demo. */}
-        <span onClick={(e) => e.stopPropagation()}><MusicButton className="pg-demo-exit" /></span>
-        <button className="pg-demo-exit" onClick={onExit}>Arrêter la démo</button>
+        <span onClick={(e) => e.stopPropagation()}>
+          {framed ? <button className="pg-demo-exit" aria-label="Musique" aria-pressed={loud} onClick={() => setLoud(!loud)}>{loud ? '🔊' : '🔇'}</button> : <MusicButton className="pg-demo-exit" />}
+        </span>
+        <button className="pg-demo-exit" onClick={framed ? stop : onExit}>Arrêter la démo</button>
       </div>}
     </div>
   );

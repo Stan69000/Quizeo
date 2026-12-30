@@ -29,9 +29,11 @@ const MAX_PLAYERS = 100;
 const MAX_ROOMS = 100;
 const MAX_ROUNDS = 100;
 /** Demos watched by visitors, at the same time: they must never take the place of real games. */
-const MAX_VISITOR_DEMOS = 20;
-/** The show lasts less than three minutes. */
-const VISITOR_DEMO_TTL_MS = 5 * 60 * 1000;
+const MAX_VISITOR_DEMOS = 40;
+/** The public page plays the show three times, of less than three minutes each. */
+const VISITOR_DEMO_TTL_MS = 10 * 60 * 1000;
+/** Visitors who leave do not come back to the same demo. */
+const VISITOR_GRACE_MS = 5000;
 const DEMO_COMMANDS = ['add_bot', 'start_party', 'party_next', 'party_clock', 'end_game', 'new_game', 'close_room'];
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 const HOST_GRACE_MS = 60_000;
@@ -61,7 +63,8 @@ let report = () => {};
 let gameOver = () => {};
 let draw = () => { throw new Error('No questions'); };
 const QUESTION_KINDS = ['title', 'artist', 'both', 'film', 'decade'];
-const failedJoins = createLimiter(20);
+/** Wrong codes, per address and per minute. */
+const failedJoins = createLimiter(5);
 /** Per address and per minute. A whole family can watch from one address. */
 const visitorDemos = createLimiter(10);
 const drawForDemo = (kind, asked, keep) => draw(kind, asked, keep, false);
@@ -80,6 +83,13 @@ function parse(data) {
     const msg = JSON.parse(data);
     return msg && typeof msg === 'object' ? msg : {};
   } catch { return {}; }
+}
+
+/** One strange message must not stop the server, and every other game with it. */
+function onMessage(ws, handle) {
+  ws.on('message', (data) => {
+    try { handle(parse(data)); } catch (err) { console.error(`[quizeo] message: ${err.stack}`); }
+  });
 }
 
 const noOptions = () => ({ teams: 0, finale: false, jokers: false, buzzer: false, lives: false });
@@ -493,12 +503,12 @@ class Room {
       send(ws, 'room_created', { pin: this.pin, token: this.token, remote_key: this.remoteKey });
     }
 
-    ws.on('message', (data) => { if (this.hostWs === ws) this.onHostMessage(parse(data)); });
+    onMessage(ws, (msg) => { if (this.hostWs === ws) this.onHostMessage(msg); });
     ws.on('close', () => {
       if (this.hostWs !== ws || !rooms.has(this.pin)) return;
       this.hostWs = null;
       this.toPlayers('host_disconnected');
-      this.hostTimer = setTimeout(() => this.destroy(), HOST_GRACE_MS);
+      this.hostTimer = setTimeout(() => this.destroy(), this.visitor ? VISITOR_GRACE_MS : HOST_GRACE_MS);
     });
   }
 
@@ -594,8 +604,7 @@ class Room {
     send(previous, 'replaced');
     previous?.close();
     this.toHost('remote', { connected: true });
-    ws.on('message', (data) => {
-      const msg = parse(data);
+    onMessage(ws, (msg) => {
       if (this.remoteWs === ws && REMOTE_COMMANDS.includes(msg.type)) this.onHostMessage(msg);
     });
     ws.on('close', () => {
@@ -625,7 +634,7 @@ class Room {
     this.playersChanged();
     this.resume(player);
 
-    ws.on('message', (data) => { if (player.ws === ws) this.onPlayerMessage(player, parse(data)); });
+    onMessage(ws, (msg) => { if (player.ws === ws) this.onPlayerMessage(player, msg); });
     ws.on('close', () => {
       if (player.ws !== ws) return;
       player.ws = null;
@@ -745,7 +754,7 @@ function connectVisitor(ws, params, ip) {
 function connectRemote(ws, params, ip) {
   if (failedJoins.blocked(ip)) return reject(ws, 'RATE_LIMITED');
   const room = rooms.get(params.get('pin'));
-  if (!room || room.remoteKey !== params.get('key')) { failedJoins.hit(ip); return reject(ws, 'ROOM_NOT_FOUND'); }
+  if (!room || room.remoteKey !== params.get('key')) { failedJoins.hit(ip, `${params.get('pin')} ${params.get('key')}`); return reject(ws, 'ROOM_NOT_FOUND'); }
   room.attachRemote(ws);
 }
 
@@ -753,7 +762,7 @@ function connectPlayer(ws, params, ip) {
   // Only failures count: a whole party usually shares one public IP.
   if (failedJoins.blocked(ip)) return reject(ws, 'RATE_LIMITED');
   const room = rooms.get(params.get('pin'));
-  if (!room || room.demo) { failedJoins.hit(ip); return reject(ws, 'ROOM_NOT_FOUND'); }
+  if (!room || room.demo) { failedJoins.hit(ip, params.get('pin')); return reject(ws, 'ROOM_NOT_FOUND'); }
 
   const name = cleanName(params.get('name'));
   if (!name) return reject(ws, 'INVALID_NAME');
@@ -784,7 +793,7 @@ function connectPlayer(ws, params, ip) {
 function guestNames(pin, ip) {
   if (failedJoins.blocked(ip)) return null;
   const room = rooms.get(pin);
-  if (!room) { failedJoins.hit(ip); return null; }
+  if (!room || room.demo) { failedJoins.hit(ip, pin); return null; }
   return room.guests.filter((name) => ![...room.players.values()].some((p) => sameName(p.name, name)));
 }
 

@@ -64,7 +64,7 @@ const oidc = OIDC_ISSUER ? createOidc({
   issuer: OIDC_ISSUER, clientId: OIDC_CLIENT_ID, clientSecret: OIDC_CLIENT_SECRET, group: OIDC_GROUP, publicUrl: PUBLIC_URL,
 }) : null;
 const auth = createAuth({ hostCode: HOST_CODE, secret: `${HOST_CODE}${OIDC_CLIENT_SECRET || ''}` });
-const failedLogins = createLimiter(10);
+const failedLogins = createLimiter(5);
 // A whole party can share one public IP and look at its progress at the same time.
 const profileRequests = createLimiter(3 * MAX_PLAYERS);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -79,6 +79,9 @@ onGameOver((game) => {
 onReport((track, kind) => reports.add(track, kind).catch((err) => console.error(`[quizeo] report: ${err.message}`)));
 
 const MAX_SOCKETS = 1000;
+/** Per address: a full room behind one connection, with some margin. Nobody may take every seat. */
+const MAX_SOCKETS_PER_IP = 200;
+const socketsOf = new Map();
 const MAX_MESSAGES_PER_S = 20;
 
 const MIME = {
@@ -107,6 +110,10 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex',
   ...(PUBLIC_URL.startsWith('https:') && { 'Strict-Transport-Security': 'max-age=31536000' }),
+};
+
+const DEMO_HEADERS = {
+  'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
 };
 
 function clientIp(req) {
@@ -261,13 +268,14 @@ async function api(req, res, url) {
   }
 }
 
-function serveFile(res, root, relative) {
+function serveFile(res, root, relative, headers = {}) {
   const file = path.join(root, relative);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, SECURITY_HEADERS); res.end('Not found'); return; }
     res.writeHead(200, {
       ...SECURITY_HEADERS,
+      ...headers,
       'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
       'Cache-Control': relative.startsWith('assets') || relative.startsWith('fonts') ? 'public, max-age=31536000, immutable' : 'no-cache',
     });
@@ -281,7 +289,9 @@ const server = http.createServer((req, res) => {
   try {
     url = new URL(req.url, 'http://localhost');
     pathname = decodeURIComponent(url.pathname);
-  } catch { res.writeHead(400); res.end(); return; }
+  } catch { pathname = '\0'; }
+  // The file system throws on a null byte, which would stop the server and every game with it.
+  if (pathname.includes('\0')) { res.writeHead(400, SECURITY_HEADERS); res.end(); return; }
 
   if (pathname === '/health') return json(res, 200, { rooms: roomCount(), uptime: process.uptime() });
   if (pathname.startsWith('/api/')) {
@@ -299,7 +309,9 @@ const server = http.createServer((req, res) => {
   if (pathname === '/profil') return serveFile(res, PLAYER_DIR, 'profil.html');
   if (pathname === '/animateur') return serveFile(res, PLAYER_DIR, 'animateur.html');
   if (pathname === '/score') return serveFile(res, PLAYER_DIR, 'score.html');
-  if (['/hote', '/hote/', '/demo', '/demo/'].includes(pathname)) return serveFile(res, HOST_DIR, 'index.html');
+  if (pathname === '/hote' || pathname === '/hote/') return serveFile(res, HOST_DIR, 'index.html');
+  // The public page shows the demo in a frame. Nothing else may be framed, not even by ourselves.
+  if (pathname === '/demo' || pathname === '/demo/') return serveFile(res, HOST_DIR, 'index.html', DEMO_HEADERS);
   if (pathname.startsWith('/assets/')) return serveFile(res, HOST_DIR, pathname.slice(1));
   return serveFile(res, PLAYER_DIR, pathname.slice(1));
 });
@@ -307,7 +319,16 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 8 * 1024 });
 wss.on('connection', (ws, req) => {
   ws.on('error', () => ws.close());
-  if (wss.clients.size > MAX_SOCKETS) { reject(ws, 'SERVER_FULL'); return; }
+  const ip = clientIp(req);
+  const open = (socketsOf.get(ip) || 0) + 1;
+  socketsOf.set(ip, open);
+  ws.on('close', () => {
+    const left = socketsOf.get(ip) - 1;
+    if (left) socketsOf.set(ip, left); else socketsOf.delete(ip);
+  });
+  if (wss.clients.size > MAX_SOCKETS || open > MAX_SOCKETS_PER_IP) { reject(ws, 'SERVER_FULL'); return; }
+  // Browsers say which site opens the connection. Another one has no business here.
+  if (PUBLIC_URL && req.headers.origin && req.headers.origin !== new URL(PUBLIC_URL).origin) { ws.terminate(); return; }
   // Nobody taps that fast: a flood can only come from a script.
   let budget = MAX_MESSAGES_PER_S;
   const refill = setInterval(() => { budget = MAX_MESSAGES_PER_S; }, 1000);
@@ -316,13 +337,13 @@ wss.on('connection', (ws, req) => {
   let params;
   try { params = new URL(req.url, 'http://localhost').searchParams; } catch { ws.close(); return; }
   if (params.get('role') === 'host') {
-    if (params.get('demo') === 'public') connectVisitor(ws, params, clientIp(req));
+    if (params.get('demo') === 'public') connectVisitor(ws, params, ip);
     else if (auth.isHost(req)) connectHost(ws, params);
     else reject(ws, 'AUTH_REQUIRED');
   } else if (params.get('role') === 'remote') {
-    connectRemote(ws, params, clientIp(req));
+    connectRemote(ws, params, ip);
   } else {
-    connectPlayer(ws, params, clientIp(req));
+    connectPlayer(ws, params, ip);
   }
 });
 

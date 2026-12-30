@@ -1,0 +1,45 @@
+// The demo, playing by itself on the public page. Not for whoever comes with a code, already plays,
+// asks for less movement or counts every megabyte: they keep the link to it.
+
+{
+  const join = document.getElementById('screen-join');
+  const box = document.getElementById('home-demo');
+  /** The demo is drawn for a screen of this width at least, then reduced like a picture. */
+  const DRAWN_WIDTH = 760;
+  const unwanted = new URLSearchParams(location.search).has('pin')
+    || matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData;
+
+  const start = () => {
+    if (!join.classList.contains('active')) return;
+    const frame = document.createElement('iframe');
+    frame.title = 'Démo de Quizeo : des robots jouent';
+    frame.src = '/demo';
+    box.append(frame);
+    box.hidden = false;
+    join.classList.add('with-demo');
+
+    const fit = new ResizeObserver(() => {
+      const { clientWidth: w, clientHeight: h } = box;
+      if (!w || !h) return;
+      const scale = Math.min(1, w / DRAWN_WIDTH);
+      frame.style.width = `${w / scale}px`;
+      frame.style.height = `${h / scale}px`;
+      frame.style.transform = `scale(${scale})`;
+    });
+    fit.observe(box);
+
+    // In a game, the phone and the server have better to do.
+    const gone = new MutationObserver(() => {
+      if (join.classList.contains('active')) return;
+      gone.disconnect();
+      fit.disconnect();
+      frame.remove();
+      box.hidden = true;
+      join.classList.remove('with-demo');
+    });
+    gone.observe(join, { attributeFilter: ['class'] });
+  };
+
+  // The form first: it must be ready to type in before anything else loads.
+  if (!unwanted) addEventListener('load', () => setTimeout(start, 300));
+}

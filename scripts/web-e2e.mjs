@@ -2974,7 +2974,10 @@ for (const [name, width, height] of [['phone', 393, 663], ['small phone', 320, 5
     await page.getByText('Sur invitation uniquement').waitFor();
     await shot(page, `public-${label}`);
     if (name === 'phone') assert.ok(await page.locator('#screen-join').evaluate((e) => e.scrollHeight <= e.clientHeight + 1), 'the public page fits a phone');
-    await page.getByRole('link', { name: 'Voir la démo' }).click();
+    await page.frameLocator('#home-demo iframe').locator('.pg-demo[data-scene="race"][data-open="true"]').waitFor();
+    await sleep(2500);
+    await shot(page, `public-${label}-home`);
+    await page.goto(`${BASE}/demo`);
     for (const [id, wait] of [['title', 1500], ['race', 5500], ['tale', 7000], ['world', 5000], ['steal', 5000], ['sport', 2500], ['monster', 3000], ['spark', 4000], ['lynx', 2000], ['world-space', 5000], ['also', 4500], ['join', 1500]]) {
       const game = !['title', 'also', 'join'].includes(id);
       await inDemo(page, id);
@@ -2996,6 +2999,79 @@ for (const [name, width, height] of [['phone', 393, 663], ['small phone', 320, 5
     return page;
   });
 }
+
+scenario('home: the demo plays beside the form, and leaves when the game starts', async () => {
+  const { host, pin } = await party([]);
+  for (const [label, viewport] of [['laptop', { width: 1440, height: 800 }], ['big', { width: 1920, height: 1080 }], ['tablet', { width: 820, height: 1180 }], ['phone', { width: 375, height: 667 }]]) {
+    const page = await newPage({ viewport });
+    await page.goto(BASE);
+    const demo = page.frameLocator('#home-demo iframe');
+    await demo.locator('.pg-demo[data-open="true"]').waitFor();
+    await sleep(3000);
+    await shot(page, `home-${label}`);
+    const [box, card] = await Promise.all(['#home-demo', '.join-card'].map((s) => page.locator(s).boundingBox()));
+    assert.ok(box.x + box.width <= card.x || box.y + box.height <= card.y, `${label}: the demo hides the form`);
+    assert.ok(card.y >= 0 && card.y + card.height <= viewport.height, `${label}: the form is in sight (${card.y} + ${card.height})`);
+    assert.ok(box.height > 180, `${label}: ${box.height} high`);
+    if (label === 'laptop') {
+      await demo.getByRole('button', { name: 'Musique' }).click();
+      await demo.getByRole('button', { name: 'Musique', pressed: true }).waitFor();
+      await demo.getByRole('button', { name: 'Arrêter la démo' }).click();
+      await demo.getByRole('button', { name: 'Revoir la démo' }).waitFor();
+      assert.equal(await demo.getByText('J’ai un code').count(), 0);
+    }
+    await page.fill('#input-pin', pin);
+    await page.fill('#input-name', label);
+    await page.click('#btn-join');
+    await on(page, 'lobby');
+    assert.equal(await page.locator('iframe').count(), 0, 'the demo is over');
+    host.problems.push(...page.problems);
+  }
+  const calm = await newPage({ reducedMotion: 'reduce' });
+  await calm.goto(BASE);
+  await sleep(1500);
+  assert.equal(await calm.locator('iframe').count(), 0);
+  await calm.getByRole('link', { name: 'Voir la démo' }).waitFor();
+  return host;
+});
+
+scenario('access: five wrong codes a minute, not one more', async () => {
+  const { host, pin } = await party([]);
+  const headers = { 'X-Forwarded-For': '203.0.113.21' };
+  const guests = async (code) => (await fetch(`${BASE}/api/guests?pin=${code}`, { headers })).status;
+  const join = (code) => new Promise((resolve) => {
+    const ws = new Socket(`ws://127.0.0.1:${PORT}/ws?pin=${code}&name=Zoe`, { headers });
+    ws.on('message', (data) => { const m = JSON.parse(data); resolve(m.code ?? m.type); ws.close(); });
+  });
+  const wrong = ['000001', '000002', '000003', '000004', '000005'];
+  for (const code of wrong) {
+    assert.equal(await guests(pin), 200, 'typing the right code still works');
+    // Typed, then sent: one mistake, not two.
+    assert.equal(await guests(code), 404);
+    if (code !== wrong.at(-1)) assert.equal(await join(code), 'ROOM_NOT_FOUND');
+  }
+  assert.equal(await join(pin), 'RATE_LIMITED', 'even the right code waits');
+  assert.equal(await guests(pin), 404);
+  return host;
+});
+
+scenario('access: strange requests do not stop the server', async () => {
+  const page = await newPage();
+  const { request } = await import('node:http');
+  const ask = (path) => new Promise((resolve, fail) => request({ port: PORT, path }, (r) => { r.resume(); resolve(r); }).on('error', fail).end());
+  for (const path of ['/%00', '/a%00.js', '/%', '/..%2f..%2fserver.js', '/assets/..%2f..%2fgame-server%2fserver.js']) assert.ok((await ask(path)).statusCode >= 400, path);
+  assert.match((await ask('/')).headers['content-security-policy'], /frame-ancestors 'none'/);
+  assert.match((await ask('/hote')).headers['content-security-policy'], /frame-ancestors 'none'/);
+  assert.match((await ask('/demo')).headers['content-security-policy'], /frame-ancestors 'self'/);
+  const socket = () => new Promise((resolve) => {
+    const ws = new Socket(`ws://127.0.0.1:${PORT}/ws?role=host&demo=public&pin=1`, { headers: { 'X-Forwarded-For': '203.0.113.9' } });
+    ws.on('open', () => resolve(ws)).on('error', () => resolve(ws));
+  });
+  for (const junk of ['null', '[]', '5', '{', '{"type":"__proto__"}', '{"type":{}}']) (await socket()).send(junk);
+  await page.goto(BASE);
+  await page.locator('#input-pin').waitFor();
+  return page;
+});
 
 scenario('access: a visitor can open a demo and nothing else', async () => {
   const page = await newPage();

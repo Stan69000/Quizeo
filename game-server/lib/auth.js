@@ -40,13 +40,16 @@ function createAuth({ hostCode, secret }) {
   };
 }
 
-/** Counts events per key per one-minute window. */
+/** Counts events per key per one-minute window. The same `what` twice counts once: a wrong code is checked as it is typed, then again on joining. */
 function createLimiter(max) {
   const hits = new Map();
   setInterval(() => hits.clear(), 60_000).unref();
   return {
-    blocked: (key) => (hits.get(key) || 0) >= max,
-    hit: (key) => hits.set(key, (hits.get(key) || 0) + 1),
+    blocked: (key) => (hits.get(key)?.size || 0) >= max,
+    hit: (key, what = Symbol('event')) => {
+      if (!hits.has(key)) hits.set(key, new Set());
+      hits.get(key).add(what);
+    },
   };
 }
 
