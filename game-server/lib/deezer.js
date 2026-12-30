@@ -35,13 +35,17 @@ const searches = new TtlCache(HOUR);
 const previews = new TtlCache(5 * 60 * 1000);
 
 /**
- * « Top France »: a search returns charts full of rap, so these playlists of French pop, kept up to date by Deezer, answer instead.
+ * « Top France » and « Années 2000 »: a search returns charts full of rap, so these playlists, kept up to date by Deezer, answer instead.
  * They still hold a few rap tracks, which are left out.
  */
-const PICKED = { 'top france hits': [13244128743, 788022051, 1295010615] };
+const PICKED = {
+  'top france hits': [13244128743, 788022051, 1295010615],
+  'hits 2000 2010': [713806955, 248297032, 751764391],
+};
 const NO_RAP = new Set(Object.values(PICKED).flat().map(String));
 const RAP = /\b(jungeli|soprano|gims|ridsa|black m|bigflo|disiz|mc solaar|grand corps malade|carbonne|dadju|jul|ninho|booba|damso|gazo|tiakola|plk|sch|naps|soolking|franglish|kaaris|orelsan|nekfeu|lomepal|vald|pnl|rohff|la fouine|lacrim|alonzo|heuss|koba|niska|maes|werenoi|hamza|leto|keblack|mauvais djo|youssoupha|oxmo puccino|kery james|iam)\b/i;
-const isRap = (t) => t.explicit_lyrics || RAP.test(`${t.artist.name} ${t.title}`);
+const RAP_2000 = /\b(diam's|k-maro|one-t|neg'marrons|sinik|113|psy 4|sexion d'assaut|fatal bazooka|eminem|50 cent|flo rida|nelly(?! furtado)|b\.o\.b|ja[yÿ][ -]z|outkast|timbaland|diddy|ludacris|lil'? ?(jon|wayne|kim)|m\.i\.a|snoop|kanye|dr\. dre|missy elliott|kid cudi|fort minor|ja[ -]rule|busta rhymes|the game|fat joe|soulja boy|chamillionaire|pitbull|t-pain|wiz khalifa|dmx|coolio|will smith|macklemore)\b/i;
+const isRap = (t) => t.explicit_lyrics || [RAP, RAP_2000].some((names) => names.test(`${t.artist.name} ${t.title}`));
 
 let nextSlot = 0;
 async function deezer(path) {
