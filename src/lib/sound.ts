@@ -13,7 +13,12 @@ for (const event of ['pointerup', 'keydown']) document.addEventListener(event, (
 
 interface Note { freq: number; at?: number; dur: number; type?: OscillatorType; volume?: number }
 
+/** On the public page, the demo says nothing until asked to. */
+let silent = false;
+export const setSilent = (value: boolean) => { silent = value; };
+
 function playNotes(notes: Note[]) {
+  if (silent) return;
   try {
     const ctx = getAudioCtx();
     for (const { freq, at = 0, dur, type = 'sine', volume = 0.28 } of notes) {

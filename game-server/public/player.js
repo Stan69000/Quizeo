@@ -309,6 +309,7 @@ function handleServerError(code) {
   const msgs = {
     ROOM_NOT_FOUND: 'Partie introuvable. Vérifie le code.',
     ROOM_FULL:      'La partie est complète.',
+    ROOM_LOCKED:    'Les entrées sont fermées. Demande à l’organisateur.',
     NAME_TAKEN:     'Ce prénom est déjà pris dans cette partie.',
     REMOVED:        "Tu n'es plus dans cette partie. Tu peux la rejoindre à nouveau.",
     RATE_LIMITED:   'Trop de tentatives. Réessaie dans une minute.',
@@ -772,6 +773,7 @@ if (/^\d{6}$/.test(linkedPin || '')) {
   inputPin.value = linkedPin;
   // Whoever scanned the code is invited.
   document.getElementById('invite').hidden = true;
+  document.getElementById('see-demo').hidden = true;
 }
 offerNames();
 if (inputPin.value) loadGuests();

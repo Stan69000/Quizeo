@@ -55,7 +55,8 @@ function refuseToStart(reason) {
 if (oidcSettings.some(Boolean) && !(oidcSettings.every(Boolean) && PUBLIC_URL)) {
   refuseToStart('OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_GROUP and PUBLIC_URL go together');
 }
-if (HOST_CODE && HOST_CODE.length < 6) refuseToStart('HOST_CODE needs 6 characters or more');
+const MIN_CODE = process.env.NODE_ENV === 'production' ? 16 : 6;
+if (HOST_CODE && HOST_CODE.length < MIN_CODE) refuseToStart(`HOST_CODE needs ${MIN_CODE} characters or more`);
 if (process.env.NODE_ENV === 'production' && !HOST_CODE && !OIDC_ISSUER) {
   refuseToStart('HOST_CODE or the OIDC settings are required in production');
 }
@@ -64,7 +65,7 @@ const oidc = OIDC_ISSUER ? createOidc({
   issuer: OIDC_ISSUER, clientId: OIDC_CLIENT_ID, clientSecret: OIDC_CLIENT_SECRET, group: OIDC_GROUP, publicUrl: PUBLIC_URL,
 }) : null;
 const auth = createAuth({ hostCode: HOST_CODE, secret: `${HOST_CODE}${OIDC_CLIENT_SECRET || ''}` });
-const failedLogins = createLimiter(10);
+const failedLogins = createLimiter(5);
 // A whole party can share one public IP and look at its progress at the same time.
 const profileRequests = createLimiter(3 * MAX_PLAYERS);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -79,6 +80,11 @@ onGameOver((game) => {
 onReport((track, kind) => reports.add(track, kind).catch((err) => console.error(`[quizeo] report: ${err.message}`)));
 
 const MAX_SOCKETS = 1000;
+/** Per address: a full room behind one connection, with some margin. Nobody may take every seat. */
+const MAX_SOCKETS_PER_IP = 200;
+const socketsOf = new Map();
+/** Per address and per minute: a hundred phones that lose the Wi-Fi may try several times. */
+const openings = createLimiter(600);
 const MAX_MESSAGES_PER_S = 20;
 
 const MIME = {
@@ -107,6 +113,10 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex',
   ...(PUBLIC_URL.startsWith('https:') && { 'Strict-Transport-Security': 'max-age=31536000' }),
+};
+
+const DEMO_HEADERS = {
+  'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
 };
 
 function clientIp(req) {
@@ -150,6 +160,8 @@ async function login(req, res) {
   if (failedLogins.blocked(ip)) return json(res, 429, { error: 'Trop de tentatives. Réessaie dans une minute.' });
   let code = '';
   try { code = JSON.parse(await readBody(req)).code; } catch { /* handled as a wrong code */ }
+  // Again: others may have failed while this body was on its way.
+  if (failedLogins.blocked(ip)) return json(res, 429, { error: 'Trop de tentatives. Réessaie dans une minute.' });
   if (!auth.checkCode(code)) {
     failedLogins.hit(ip);
     return json(res, 401, { error: 'Code incorrect.' });
@@ -212,7 +224,14 @@ async function signIn(req, res, url) {
   }
 }
 
+/** Browsers say where a request comes from. Another site, even a sibling one, has no business here: neither writing, nor using up the attempts of somebody. */
+function isForeign(req) {
+  const { origin, 'sec-fetch-site': site } = req.headers;
+  return Boolean((PUBLIC_URL && origin && origin !== new URL(PUBLIC_URL).origin) || (site && site !== 'same-origin' && site !== 'none'));
+}
+
 async function api(req, res, url) {
+  if (isForeign(req)) return json(res, 403, { error: 'Demande refusée.' });
   const route = url.pathname.slice('/api/'.length);
   if (route === 'login' && req.method === 'POST') return login(req, res);
   if (req.method === 'POST' && route === 'reports') return updateReports(req, res);
@@ -261,13 +280,28 @@ async function api(req, res, url) {
   }
 }
 
-function serveFile(res, root, relative) {
+/** Each file once in memory, whatever the number of slow downloads. */
+const files = new Map();
+function readOnce(file, done) {
+  fs.stat(file, (err, stat) => {
+    if (err || !stat.isFile()) { done(err || new Error('Not a file')); return; }
+    const known = files.get(file);
+    if (known && known.changed === stat.mtimeMs) { done(null, known.data); return; }
+    fs.readFile(file, (readErr, data) => {
+      if (!readErr && files.get(file)?.changed !== stat.mtimeMs) files.set(file, { data, changed: stat.mtimeMs });
+      done(readErr, readErr ? null : files.get(file).data);
+    });
+  });
+}
+
+function serveFile(res, root, relative, headers = {}) {
   const file = path.join(root, relative);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
-  fs.readFile(file, (err, data) => {
+  readOnce(file, (err, data) => {
     if (err) { res.writeHead(404, SECURITY_HEADERS); res.end('Not found'); return; }
     res.writeHead(200, {
       ...SECURITY_HEADERS,
+      ...headers,
       'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
       'Cache-Control': relative.startsWith('assets') || relative.startsWith('fonts') ? 'public, max-age=31536000, immutable' : 'no-cache',
     });
@@ -281,7 +315,9 @@ const server = http.createServer((req, res) => {
   try {
     url = new URL(req.url, 'http://localhost');
     pathname = decodeURIComponent(url.pathname);
-  } catch { res.writeHead(400); res.end(); return; }
+  } catch { pathname = '\0'; }
+  // The file system throws on a null byte, which would stop the server and every game with it.
+  if (pathname.includes('\0')) { res.writeHead(400, SECURITY_HEADERS); res.end(); return; }
 
   if (pathname === '/health') return json(res, 200, { rooms: roomCount(), uptime: process.uptime() });
   if (pathname.startsWith('/api/')) {
@@ -299,15 +335,41 @@ const server = http.createServer((req, res) => {
   if (pathname === '/profil') return serveFile(res, PLAYER_DIR, 'profil.html');
   if (pathname === '/animateur') return serveFile(res, PLAYER_DIR, 'animateur.html');
   if (pathname === '/score') return serveFile(res, PLAYER_DIR, 'score.html');
-  if (['/hote', '/hote/', '/demo', '/demo/'].includes(pathname)) return serveFile(res, HOST_DIR, 'index.html');
+  if (pathname === '/hote' || pathname === '/hote/') return serveFile(res, HOST_DIR, 'index.html');
+  // The public page shows the demo in a frame. Nothing else may be framed, not even by ourselves.
+  if (pathname === '/demo' || pathname === '/demo/') return serveFile(res, HOST_DIR, 'index.html', DEMO_HEADERS);
   if (pathname.startsWith('/assets/')) return serveFile(res, HOST_DIR, pathname.slice(1));
   return serveFile(res, PLAYER_DIR, pathname.slice(1));
 });
 
-const wss = new WebSocketServer({ server, maxPayload: 8 * 1024 });
+/** Refused here, a connection never costs a socket. Hosts always get in: strangers may not take their place. */
+function mayConnect({ req }, done) {
+  const ip = clientIp(req);
+  if (PUBLIC_URL && req.headers.origin && isForeign(req)) return done(false, 403);
+  if (openings.blocked(ip) || (socketsOf.get(ip) || 0) >= MAX_SOCKETS_PER_IP) return done(false, 429);
+  openings.hit(ip);
+  if (wss.clients.size >= MAX_SOCKETS && !(auth.required && auth.isHost(req))) return done(false, 503);
+  return done(true);
+}
+
+const wss = new WebSocketServer({
+  server,
+  verifyClient: mayConnect,
+  maxPayload: 8 * 1024,
+  // Our messages are small and come in one piece. Endless ones in thousands of pieces would fill the memory.
+  maxFragments: 8,
+  maxBufferedChunks: 64,
+  // For those who never answer when we hang up.
+  closeTimeout: 2000,
+});
 wss.on('connection', (ws, req) => {
   ws.on('error', () => ws.close());
-  if (wss.clients.size > MAX_SOCKETS) { reject(ws, 'SERVER_FULL'); return; }
+  const ip = clientIp(req);
+  socketsOf.set(ip, (socketsOf.get(ip) || 0) + 1);
+  ws.on('close', () => {
+    const left = socketsOf.get(ip) - 1;
+    if (left) socketsOf.set(ip, left); else socketsOf.delete(ip);
+  });
   // Nobody taps that fast: a flood can only come from a script.
   let budget = MAX_MESSAGES_PER_S;
   const refill = setInterval(() => { budget = MAX_MESSAGES_PER_S; }, 1000);
@@ -316,13 +378,13 @@ wss.on('connection', (ws, req) => {
   let params;
   try { params = new URL(req.url, 'http://localhost').searchParams; } catch { ws.close(); return; }
   if (params.get('role') === 'host') {
-    if (params.get('demo') === 'public') connectVisitor(ws, params, clientIp(req));
+    if (params.get('demo') === 'public') connectVisitor(ws, params, ip);
     else if (auth.isHost(req)) connectHost(ws, params);
     else reject(ws, 'AUTH_REQUIRED');
   } else if (params.get('role') === 'remote') {
-    connectRemote(ws, params, clientIp(req));
+    connectRemote(ws, params, ip);
   } else {
-    connectPlayer(ws, params, clientIp(req));
+    connectPlayer(ws, params, ip);
   }
 });
 

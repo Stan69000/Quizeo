@@ -15,6 +15,8 @@ interface NetworkLobbyProps {
   options: NetworkOptions;
   onConfigure: (options: NetworkOptions) => void;
   onStart: () => void;
+  locked: boolean;
+  onLock: (on: boolean) => void;
   onKick: (name: string) => void;
   /** Between two games of the same room. */
   onChangeMusic: () => void;
@@ -22,7 +24,7 @@ interface NetworkLobbyProps {
   onClose: () => void;
 }
 
-export function NetworkLobby({ pin, joinUrl, remoteUrl, remote, players, rounds, options, onConfigure, onStart, onKick, onChangeMusic, onFullscreen, onClose }: NetworkLobbyProps) {
+export function NetworkLobby({ pin, joinUrl, remoteUrl, remote, players, rounds, options, onConfigure, onStart, locked, onLock, onKick, onChangeMusic, onFullscreen, onClose }: NetworkLobbyProps) {
   const online = players.filter((p) => p.connected);
   const [showRemote, setShowRemote] = useState(false);
 
@@ -98,6 +100,7 @@ export function NetworkLobby({ pin, joinUrl, remoteUrl, remote, players, rounds,
       <div className="net-players-header">
         <span className="net-players-title">Joueurs connectés</span>
         <span className="net-players-count">{online.length}</span>
+        {(online.length > 0 || locked) && <button className="net-lock-btn" aria-pressed={locked} onClick={() => onLock(!locked)}>{locked ? 'Rouvrir les entrées' : 'Bloquer les entrées'}</button>}
       </div>
 
       <div className="net-players-list">

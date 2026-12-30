@@ -5112,6 +5112,8 @@
 
 .net-pin-block--qr { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; }
 .net-pin-hint strong { overflow-wrap: anywhere; }
+.net-lock-btn { min-height: 44px; padding: 0 16px; border: 2px solid currentColor; border-radius: 22px; background: none; color: inherit; font-weight: 600; cursor: pointer; }
+.net-lock-btn[aria-pressed="true"] { background: #ffd23f; border-color: #ffd23f; color: #2b0a2f; }
 .net-kick-btn { margin-left: auto; min-width: 40px; min-height: 40px; background: none; border: 0; color: var(--color-text-secondary); cursor: pointer; }
 .net-banner { width: 100%; padding: 10px; border: 0; border-radius: 10px; text-align: center; font: inherit; background: var(--color-warning); color: #111; }
 .net-join-reminder { font-size: 13px; color: var(--color-text-secondary); }

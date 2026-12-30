@@ -130,6 +130,8 @@ export function GamesHome({ game, joinUrl, onBlindTest, onParty, onSurprise, onE
                 ))}
                 {players.length > SHOWN && <li>et {players.length - SHOWN} autres</li>}
               </ul>
+              {(players.length > 0 || state.locked) && <button className="pg-line-btn" aria-pressed={state.locked} onClick={() => game.send({ type: 'lock', on: !state.locked })}>{state.locked ? 'Rouvrir les entrées' : 'Bloquer les entrées'}</button>}
+              {state.locked && <p>Personne d’autre ne peut entrer.</p>}
               {bots < MAX_BOTS && <button className="pg-line-btn" onClick={() => game.send({ type: 'add_bot' })} title="Un joueur fictif, pour compléter la salle">Ajouter un robot</button>}
               {bots > 0 && <p>Les robots jouent aux jeux marqués « Avec robots ».</p>}
               {state.evening.games.length > 0 && <button className="pg-line-btn" onClick={onEvening}>Classement général</button>}
