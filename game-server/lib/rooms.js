@@ -20,7 +20,7 @@
 const crypto = require('crypto');
 const { WebSocket } = require('ws');
 const { createLimiter } = require('./auth');
-const { Bot, BOT_GAMES, BOT_NAMES, MAX_BOTS } = require('./bots');
+const { Bot, BOT_GAMES, BOT_NAMES, DEMO_NAMES, MAX_BOTS } = require('./bots');
 const { createJibes } = require('./jibes');
 const { GAMES, createParty } = require('./party');
 const { cleanTrack, text, KINDS } = require('./reports');
@@ -501,7 +501,7 @@ class Room {
 
   /** A made-up player, for a group too small. Removed like the others. */
   addBot() {
-    const name = BOT_NAMES.find((n) => ![...this.players.keys(), ...this.away.keys()].some((taken) => sameName(taken, n)));
+    const name = (this.demo ? DEMO_NAMES : BOT_NAMES).find((n) => ![...this.players.keys(), ...this.away.keys()].some((taken) => sameName(taken, n)));
     if (this.phase !== 'lobby' || !name || this.players.size >= MAX_PLAYERS || [...this.players.values()].filter((p) => p.bot).length >= MAX_BOTS) return;
     const player = newPlayer(name, { bot: true });
     this.joinSmallestTeam(player);

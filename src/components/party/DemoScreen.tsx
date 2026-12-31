@@ -187,6 +187,7 @@ export function DemoScreen({ players = 0, visitor = false, framed = false, onExi
         <Devices />
         <h1>{refused && !framed ? 'La démo fait une pause' : `${GAME_IDS.length} jeux, à chacun son écran`}</h1>
         <p>{refused && !framed ? 'Réessaie dans une minute' : 'Un téléphone ou une tablette par joueur, rien à installer'}</p>
+        {!refused && <p>Pas assez de monde ? Des robots complètent la partie</p>}
         {visitor ? (
           <>
             {!framed && <strong className="pg-demo-invite">Sur invitation uniquement</strong>}
