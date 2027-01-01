@@ -14,7 +14,7 @@
     box.hidden = false;
     join.classList.add('with-demo');
     const frame = document.createElement('iframe');
-    frame.title = 'Démo de Quizeo : des robots jouent';
+    frame.title = 'Démo de Quizeo : des joueurs et des robots';
     // The form first: it must be ready to type in before anything else loads.
     addEventListener('load', () => setTimeout(() => {
       if (!join.classList.contains('active')) return;

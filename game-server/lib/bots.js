@@ -11,6 +11,8 @@ const { MODELS, MONSTER_PARTS } = require('../public/models.js');
 const BOT_GAMES = ['bluff', 'who', 'number', 'photo', 'world', 'race', 'steal', 'crazy', 'lynx', 'spark', 'monster', 'tale'];
 const MAX_BOTS = 8;
 const NAMES = ['Robot Zip', 'Robot Pixel', 'Robot Boulon', 'Robot Turbo', 'Robot Biscuit', 'Robot Pouet', 'Robot Radar', 'Robot Chaussette'];
+/** The demo shows an ordinary evening: people, and two robots to make up the numbers. All of them are played by the server. */
+const DEMO_NAMES = ['Léa', 'Robot Zip', 'Karim', 'Mamie Jo', 'Robot Pixel', 'Tom'];
 /** Right about once in two: they must be beatable. */
 const SKILL = 0.5;
 const DRAWINGS = 2;
@@ -128,4 +130,4 @@ class Bot {
   }
 }
 
-module.exports = { Bot, BOT_GAMES, BOT_NAMES: NAMES, MAX_BOTS };
+module.exports = { Bot, BOT_GAMES, BOT_NAMES: NAMES, DEMO_NAMES, MAX_BOTS };

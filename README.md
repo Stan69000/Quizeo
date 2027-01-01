@@ -10,7 +10,7 @@ The interface is in French; code and documentation are in English.
 
 One code for as many games as you like: phones follow from one game to the next, and each game counts towards the overall ranking.
 
-Playing is by invitation: a host signs in on `/hote` and shares the code. Anybody can watch the demo on `/demo`, where robots play.
+Playing is by invitation: a host signs in on `/hote` and shares the code. Anybody can watch the demo on `/demo`: made-up players and two robots, all played by the server.
 
 | Game | In short | Players | Without a TV |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ No TV or computer around? Choose “Sans télé” on `/hote`, on a phone: the s
 
 Not enough people? The host can add up to eight robots. They play the blind test, Le Bluff, Qui de nous ?, Le bon chiffre, Photo mystère, Le grand écran vivant, La course folle, Le voleur de trésor, Vrai ou fou ?, L’œil de lynx, Le grand huit, Le monstre à plusieurs and Spécial Disney: the home page marks these games.
 
-“Démo” on the home page plays a teaser of about ninety seconds in a loop: robots play real games in a separate room that nobody can enter, while the code of the real room stays on screen. It also starts after three minutes without anybody in the room or at the keyboard, and any touch ends it.
+“Démo” on the home page plays a teaser of about ninety seconds in a loop: made-up players and two robots play real games in a separate room that nobody can enter, while the code of the real room stays on screen. It also starts after three minutes without anybody in the room or at the keyboard, and any touch ends it.
 
 With two or three players, some games switch to a common score.
 
